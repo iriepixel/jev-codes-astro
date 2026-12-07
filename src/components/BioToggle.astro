@@ -1,0 +1,68 @@
+---
+import LucideIcon from "@/components/icons/LucideIcon.astro";
+import { bio } from "@/lib/site";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+
+/** A hairline that fades out toward both ends. */
+const rule = "block h-px w-full bg-gradient-to-r from-transparent via-foreground/20 to-transparent";
+---
+
+<!-- The role line; clicking it expands a short bio underneath, accordion style. -->
+<div class="flex flex-col items-center" data-bio-toggle>
+  <button
+    type="button"
+    data-bio-button
+    class="group inline-flex items-center gap-1.5 rounded text-center text-lg transition-colors hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:text-[20px]"
+    aria-expanded="false"
+    aria-controls="bio-panel"
+  >
+    {title}
+    <LucideIcon
+      name="chevron-down"
+      aria-hidden="true"
+      class="size-4 translate-y-[2px] text-foreground/40 transition-transform duration-300 group-hover:text-brand"
+    />
+  </button>
+
+  <!-- grid-rows 0fr -> 1fr animates height without knowing it -->
+  <div
+    id="bio-panel"
+    data-bio-panel
+    class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity,margin] duration-300 ease-out"
+  >
+    <div class="overflow-hidden">
+      <div class="flex max-w-lg flex-col items-center">
+        <span aria-hidden="true" class={rule}></span>
+        <p class="px-2 py-4 text-center text-sm leading-7 text-foreground/70">{bio}</p>
+        <span aria-hidden="true" class={rule}></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-bio-toggle]");
+  const button = root?.querySelector<HTMLButtonElement>("[data-bio-button]");
+  const chevron = button?.querySelector<SVGSVGElement>("svg");
+  const panel = root?.querySelector<HTMLDivElement>("[data-bio-panel]");
+
+  if (button && chevron && panel) {
+    let open = false;
+    button.addEventListener("click", () => {
+      open = !open;
+      button.setAttribute("aria-expanded", String(open));
+      chevron.classList.toggle("rotate-180", open);
+      panel.classList.toggle("my-4", open);
+      panel.classList.toggle("md:my-5", open);
+      panel.classList.toggle("grid-rows-[1fr]", open);
+      panel.classList.toggle("opacity-100", open);
+      panel.classList.toggle("grid-rows-[0fr]", !open);
+      panel.classList.toggle("opacity-0", !open);
+    });
+  }
+</script>

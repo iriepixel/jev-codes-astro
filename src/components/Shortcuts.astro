@@ -1,0 +1,96 @@
+---
+interface Props {
+  email: string;
+}
+
+const { email } = Astro.props;
+
+const keys = [
+  ["t", "Toggle theme"],
+  ["c", "Copy email address"],
+  ["1-6", "Switch TV channel"],
+  ["v", "Toggle CRT effects"],
+  ["?", "Show this help"],
+  ["Esc", "Close"],
+];
+---
+
+<div
+  role="dialog"
+  aria-modal="true"
+  aria-label="Keyboard shortcuts"
+  data-shortcuts-dialog
+  data-email={email}
+  class="fixed inset-0 z-30 hidden items-end justify-center bg-background/40 px-4 pb-6 backdrop-blur-[2px]"
+>
+  <dl
+    class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-xl border border-foreground/15 bg-background/95 px-5 py-4 text-sm shadow-xl backdrop-blur"
+  >
+    {
+      keys.map(([k, label]) => (
+        <div class="contents">
+          <dt>
+            <kbd class="rounded border border-foreground/20 px-1.5 py-0.5 font-mono text-xs text-foreground/80">
+              {k}
+            </kbd>
+          </dt>
+          <dd class="text-foreground/70">{label}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</div>
+
+<script>
+  import { copyEmail } from "@/lib/copy-email";
+  import { toggleTheme } from "@/lib/theme";
+  import { selectChannel } from "@/lib/tv-signal";
+
+  const dialog = document.querySelector<HTMLDivElement>("[data-shortcuts-dialog]");
+  const email = dialog?.dataset.email;
+
+  if (dialog && email) {
+    let open = false;
+    const setOpen = (next: boolean) => {
+      open = next;
+      dialog.classList.toggle("hidden", !open);
+      dialog.classList.toggle("flex", open);
+    };
+
+    dialog.addEventListener("click", () => setOpen(false));
+
+    window.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+
+      if (/^[1-6]$/.test(e.key)) {
+        selectChannel(Number(e.key));
+        return;
+      }
+
+      switch (e.key) {
+        case "t":
+          toggleTheme(document.querySelector<HTMLElement>("[data-theme-toggle]"));
+          break;
+        case "c":
+          void copyEmail(email);
+          break;
+        case "v":
+          document.documentElement.toggleAttribute("data-tv-clean");
+          break;
+        case "?":
+          setOpen(!open);
+          break;
+        case "Escape":
+          setOpen(false);
+          break;
+      }
+    });
+  }
+</script>

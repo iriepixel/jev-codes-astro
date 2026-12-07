@@ -1,0 +1,34 @@
+---
+import LucideIcon from "@/components/icons/LucideIcon.astro";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className = "" } = Astro.props;
+---
+
+<!--
+  Sun/moon toggle. Both icons are rendered and one is hidden with the `dark:`
+  variant, so initial HTML matches the chosen theme and nothing flashes on load.
+  Where the View Transitions API exists (and motion isn't reduced) the switch
+  is animated as a circle growing out of the button; see globals.css.
+-->
+<button
+  type="button"
+  data-theme-toggle
+  class={className}
+  aria-label="Toggle light and dark theme"
+  title="Toggle theme (t)"
+>
+  <LucideIcon name="sun" class="hidden size-[22px] dark:block md:size-6" aria-hidden="true" />
+  <LucideIcon name="moon" class="size-[22px] dark:hidden md:size-6" aria-hidden="true" />
+</button>
+
+<script>
+  import { toggleTheme } from "@/lib/theme";
+
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleTheme(btn));
+  });
+</script>

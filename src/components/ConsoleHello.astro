@@ -1,0 +1,24 @@
+---
+import { repoUrl } from "@/lib/site";
+
+interface Props {
+  email: string;
+}
+
+const { email } = Astro.props;
+---
+
+<template data-console-hello data-email={email} data-repo={repoUrl}></template>
+
+<script>
+  const el = document.querySelector<HTMLElement>("[data-console-hello]");
+  if (el) {
+    console.log(
+      "%cHi, fellow developer 👋%c\n\nCurious how this is built? Source: %s\nWant to work together? %s\nTip: press ? for keyboard shortcuts.",
+      "color:#f2c128;font-weight:700;font-size:16px",
+      "color:inherit;font-weight:400;font-size:12px",
+      el.dataset.repo,
+      el.dataset.email,
+    );
+  }
+</script>

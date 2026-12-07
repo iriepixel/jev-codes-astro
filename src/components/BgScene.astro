@@ -1,0 +1,33 @@
+---
+/**
+ * Lazy-loaded Three.js 3D background tailored to the CRT/VHS aesthetic:
+ * - Sweeping diagonal analog waveform ribbon (5 staggered hairline traces)
+ * - Faint peripheral 3D phosphor dust particles
+ * - Soft center negative-space mask + tonal background-merged colours & fog
+ *
+ * Tree-shaken via `src/lib/bg-scene.ts`, dynamically imported after first paint,
+ * capped at 30fps and DPR 1, and disabled under reduced motion & print.
+ */
+---
+
+<div
+  aria-hidden="true"
+  data-bg-scene
+  data-print-hide
+  class="bg-scene pointer-events-none fixed inset-0 z-0 opacity-0 transition-opacity duration-700"
+></div>
+
+<script>
+  const container = document.querySelector<HTMLDivElement>("[data-bg-scene]");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (container && !reducedMotion) {
+    const schedule =
+      window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 150));
+    schedule(() => {
+      void import("@/lib/bg-scene").then(({ mountBgScene }) => {
+        mountBgScene(container);
+      });
+    });
+  }
+</script>

@@ -1,0 +1,675 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Colour tokens as RGB channels so Tailwind opacity modifiers work.
+     Dark is the default look; `.dark` is set on <html> by the inline theme script. */
+  :root {
+    --font-geist-sans: "Geist";
+    --background: 245 245 244;
+    --foreground: 13 13 13;
+    --brand: 154 109 0; /* darker amber so yellow text stays readable on light */
+    color-scheme: light;
+    /* CRT/VHS optical tokens tuned so scanlines, hum bar, and vignette are
+       clearly visible on the light theme without hurting text readability. */
+    --ink: 0 0 0;
+    --scan-alpha: 0.075;
+    --vignette-alpha: 0.24;
+    --sheen-alpha: 0.14;
+    --hum-alpha: 0.07;
+    --bezel-alpha: 0.24;
+    --glow-alpha: 0.12;
+    --chroma-a: 220 38 38;
+    --chroma-b: 8 145 178;
+    --osd-color: 21 128 61;
+    --osd-glow: 22 163 74;
+    --tv-dir: 1;
+  }
+
+  .dark {
+    --background: 13 13 13;
+    --foreground: 255 255 255;
+    --brand: 242 193 40; /* portrait yellow */
+    color-scheme: dark;
+    --ink: 255 255 255;
+    --scan-alpha: 0.095;
+    --vignette-alpha: 0.48;
+    --sheen-alpha: 0.035;
+    --hum-alpha: 0.045;
+    --bezel-alpha: 0.46;
+    --glow-alpha: 0.2;
+    --chroma-a: 255 72 72;
+    --chroma-b: 56 229 255;
+    --osd-color: 74 222 128;
+    --osd-glow: 74 222 128;
+  }
+
+  html,
+  body {
+    background: rgb(var(--background));
+    color: rgb(var(--foreground));
+  }
+
+  body {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+/* Glitch heading: authentic CRT RGB convergence fringe at rest, snapping with
+   sliced horizontal tearing in exact sync with `html[data-tv-burst]`. */
+.glitch::before,
+.glitch::after {
+  content: attr(data-glitch);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.glitch::before {
+  color: rgb(var(--chroma-a));
+  opacity: 0.55;
+  transform: translate(-1.8px, 0.5px);
+  z-index: -1;
+}
+
+.glitch::after {
+  color: rgb(var(--chroma-b));
+  opacity: 0.5;
+  transform: translate(1.8px, -0.5px);
+  z-index: -2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Subtle living convergence breathing even between interference bursts. */
+  .glitch::before {
+    animation: chroma-breathe-a 6.5s ease-in-out infinite;
+  }
+
+  .glitch::after {
+    animation: chroma-breathe-b 6.5s ease-in-out infinite;
+  }
+
+  html[data-tv-burst="micro"] .glitch {
+    animation: glitch-skew-micro 0.14s steps(2, end) infinite;
+  }
+
+  html[data-tv-burst="micro"] .glitch::before {
+    opacity: 0.72;
+    animation: glitch-slice-a 0.16s steps(1, end) infinite;
+  }
+
+  html[data-tv-burst="micro"] .glitch::after {
+    opacity: 0.68;
+    animation: glitch-slice-b 0.16s steps(1, end) infinite;
+  }
+
+  html[data-tv-burst="medium"] .glitch,
+  html[data-tv-burst="heavy"] .glitch,
+  html[data-tv-burst="zap"] .glitch {
+    animation: glitch-skew-heavy 0.18s steps(1, end) infinite;
+  }
+
+  html[data-tv-burst="medium"] .glitch::before,
+  html[data-tv-burst="heavy"] .glitch::before,
+  html[data-tv-burst="zap"] .glitch::before {
+    opacity: 0.9;
+    animation: glitch-slice-heavy-a 0.15s steps(1, end) infinite;
+  }
+
+  html[data-tv-burst="medium"] .glitch::after,
+  html[data-tv-burst="heavy"] .glitch::after,
+  html[data-tv-burst="zap"] .glitch::after {
+    opacity: 0.85;
+    animation: glitch-slice-heavy-b 0.15s steps(1, end) infinite;
+  }
+}
+
+@keyframes chroma-breathe-a {
+  0%,
+  100% {
+    transform: translate(-1.2px, 0.4px);
+  }
+  50% {
+    transform: translate(-2px, 0.6px);
+  }
+}
+
+@keyframes chroma-breathe-b {
+  0%,
+  100% {
+    transform: translate(1.2px, -0.4px);
+  }
+  50% {
+    transform: translate(2px, -0.6px);
+  }
+}
+
+@keyframes glitch-skew-micro {
+  0% {
+    transform: translateX(calc(var(--tv-dir) * -1.5px));
+  }
+  50% {
+    transform: translateX(calc(var(--tv-dir) * 1.5px)) skewX(-1.5deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes glitch-skew-heavy {
+  0% {
+    transform: translateX(calc(var(--tv-dir) * -3px)) skewX(-4deg);
+  }
+  33% {
+    transform: translateX(calc(var(--tv-dir) * 3px)) skewX(3deg);
+  }
+  66% {
+    transform: translateX(calc(var(--tv-dir) * -2px));
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes glitch-slice-a {
+  0% {
+    clip-path: inset(10% 0 60% 0);
+    transform: translate(calc(var(--tv-dir) * -5px), 0);
+  }
+  50% {
+    clip-path: inset(52% 0 18% 0);
+    transform: translate(calc(var(--tv-dir) * 4px), 1px);
+  }
+  100% {
+    clip-path: inset(0);
+    transform: translate(-1.5px, 0.5px);
+  }
+}
+
+@keyframes glitch-slice-b {
+  0% {
+    clip-path: inset(56% 0 14% 0);
+    transform: translate(calc(var(--tv-dir) * 5px), 0);
+  }
+  50% {
+    clip-path: inset(14% 0 64% 0);
+    transform: translate(calc(var(--tv-dir) * -4px), -1px);
+  }
+  100% {
+    clip-path: inset(0);
+    transform: translate(1.5px, -0.5px);
+  }
+}
+
+@keyframes glitch-slice-heavy-a {
+  0% {
+    clip-path: inset(6% 0 66% 0);
+    transform: translate(calc(var(--tv-dir) * -11px), 0);
+  }
+  33% {
+    clip-path: inset(44% 0 24% 0);
+    transform: translate(calc(var(--tv-dir) * 9px), -1px);
+  }
+  66% {
+    clip-path: inset(72% 0 6% 0);
+    transform: translate(calc(var(--tv-dir) * -7px), 1px);
+  }
+  100% {
+    clip-path: inset(18% 0 54% 0);
+    transform: translate(calc(var(--tv-dir) * 6px), 0);
+  }
+}
+
+@keyframes glitch-slice-heavy-b {
+  0% {
+    clip-path: inset(60% 0 12% 0);
+    transform: translate(calc(var(--tv-dir) * 11px), 1px);
+  }
+  33% {
+    clip-path: inset(12% 0 68% 0);
+    transform: translate(calc(var(--tv-dir) * -8px), 0);
+  }
+  66% {
+    clip-path: inset(34% 0 38% 0);
+    transform: translate(calc(var(--tv-dir) * 7px), -1px);
+  }
+  100% {
+    clip-path: inset(76% 0 4% 0);
+    transform: translate(calc(var(--tv-dir) * -6px), 0);
+  }
+}
+
+/* Theme switch: the new theme sweeps in as a circle from the toggle button
+   (variables set by toggleTheme). Only runs where View Transitions exist. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 0.5s ease-out;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150%) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+/* Tooltip ("copied" under the email icon & stack labels) pops in from anchor. */
+.tip-in {
+  transform-origin: top left;
+  animation: tip-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.tip-in-right {
+  transform-origin: top right;
+}
+
+.tip-in-center {
+  transform-origin: top center;
+}
+
+.stack-tip {
+  display: none;
+}
+
+@media (hover: hover) {
+  .stack-item:hover .stack-tip {
+    display: block;
+  }
+}
+
+.stack-item:focus-visible .stack-tip,
+.stack-item:focus-within .stack-tip {
+  display: block;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip-in {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   Live CRT & VHS screen layers (TvScreen.astro)
+   ============================================================================ */
+
+.bg-scene,
+.tv-snow,
+.crt-scanlines,
+.crt-hum,
+.crt-sheen,
+.crt-on {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  contain: strict;
+}
+
+/* Soft center negative-space mask so the 3D background stays atmospheric around
+   the edges without competing with the portrait or center typography. */
+.bg-scene {
+  -webkit-mask-image: radial-gradient(
+    ellipse 46% 52% at 50% 48%,
+    rgb(0 0 0 / 0.14) 0%,
+    rgb(0 0 0 / 0.58) 58%,
+    rgb(0 0 0 / 1) 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 46% 52% at 50% 48%,
+    rgb(0 0 0 / 0.14) 0%,
+    rgb(0 0 0 / 0.58) 58%,
+    rgb(0 0 0 / 1) 100%
+  );
+}
+
+/* Live 20fps low-res RF static snow + bottom VHS head-switching jitter. */
+.tv-snow {
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Crisp 2px interlaced horizontal scanlines (no vertical RGB moire). */
+.crt-scanlines {
+  z-index: 3;
+  inset: -8px 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 1px,
+    rgb(0 0 0 / var(--scan-alpha)) 1px,
+    rgb(0 0 0 / var(--scan-alpha)) 2px
+  );
+  will-change: transform, opacity;
+}
+
+/* Slow-rolling 50Hz PAL exposure hum bar (like filming a CRT on camera). */
+.crt-hum {
+  z-index: 3;
+  overflow: hidden;
+}
+
+.crt-hum::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -22vh;
+  height: 22vh;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(var(--ink) / var(--hum-alpha)) 42%,
+    rgb(var(--brand) / calc(var(--hum-alpha) * 0.7)) 55%,
+    transparent
+  );
+  opacity: 0;
+}
+
+/* Soft curved-tube diagonal glass reflection + edge vignette (pure gradients,
+   no heavy 90px inset box-shadow blur rasterization). */
+.crt-sheen {
+  z-index: 20;
+  background:
+    radial-gradient(
+      ellipse 88% 82% at 50% 48%,
+      transparent 52%,
+      rgb(0 0 0 / var(--vignette-alpha)) 88%,
+      rgb(0 0 0 / var(--bezel-alpha)) 100%
+    ),
+    linear-gradient(
+      122deg,
+      rgb(255 255 255 / var(--sheen-alpha)) 0%,
+      rgb(255 255 255 / calc(var(--sheen-alpha) * 0.35)) 18%,
+      transparent 44%
+    );
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.03);
+}
+
+/* Subtle phosphor text glow inside main. */
+main {
+  text-shadow: 0 0 14px rgb(var(--foreground) / var(--glow-alpha));
+}
+
+/* Green-phosphor retro CRT OSD (`AV1` on boot, `CH 01..06` on portrait click). */
+.tv-osd {
+  position: fixed;
+  top: 1.25rem;
+  left: 1.5rem;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.14em;
+  color: rgb(var(--osd-color));
+  text-shadow:
+    0 0 8px rgb(var(--osd-glow) / 0.55),
+    0 0 18px rgb(var(--osd-glow) / 0.25);
+  opacity: 0;
+  transition: opacity 0.25s steps(3, end);
+}
+
+@media (min-width: 768px) {
+  .tv-osd {
+    top: 1.5rem;
+    left: 2rem;
+  }
+}
+
+.tv-osd.is-visible {
+  opacity: 0.92;
+}
+
+.tv-osd-line {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.tv-osd-sub {
+  font-size: 0.625rem;
+  opacity: 0.78;
+  line-height: 1.2;
+}
+
+/* Upgraded CRT power-on: bright horizontal beam snaps open with phosphor bloom. */
+.crt-on {
+  display: none;
+  z-index: 50;
+  background:
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 2px),
+      rgb(255 255 255 / 0.96) calc(50% - 1px),
+      rgb(255 255 255 / 0.96) calc(50% + 1px),
+      transparent calc(50% + 2px)
+    )
+    center / 0% 100% no-repeat;
+}
+
+.crt-on::before,
+.crt-on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(50% - 1px);
+  background: rgb(0 0 0);
+}
+
+.crt-on::before {
+  top: 0;
+  transform-origin: top;
+}
+
+.crt-on::after {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crt-on {
+    display: block;
+    animation: crt-on-line 1.05s ease-out both;
+  }
+
+  .crt-on::before,
+  .crt-on::after {
+    animation: crt-on-open 0.65s cubic-bezier(0.2, 0.75, 0.2, 1) 0.28s both;
+  }
+
+  html[data-tv-burst="micro"] .crt-scanlines {
+    transform: translateY(2px);
+  }
+
+  html[data-tv-burst="medium"] .crt-scanlines,
+  html[data-tv-burst="heavy"] .crt-scanlines,
+  html[data-tv-burst="zap"] .crt-scanlines {
+    animation: crt-sync-jump 0.14s steps(1, end) infinite;
+  }
+
+  .crt-hum::before {
+    animation: crt-hum-roll 9.5s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-scene,
+  .tv-snow,
+  .crt-hum,
+  .tv-osd,
+  .portrait-canvas {
+    display: none !important;
+  }
+}
+
+/* Clean mode (`v` shortcut): hides CRT/VHS overlays for a crisp view. */
+html[data-tv-clean] .tv-snow,
+html[data-tv-clean] .crt-scanlines,
+html[data-tv-clean] .crt-hum,
+html[data-tv-clean] .crt-sheen,
+html[data-tv-clean] .tv-osd,
+html[data-tv-clean] .glitch::before,
+html[data-tv-clean] .glitch::after {
+  display: none !important;
+}
+
+html[data-tv-clean] .glitch {
+  animation: none !important;
+}
+
+html[data-tv-clean] main {
+  text-shadow: none;
+}
+
+@keyframes crt-sync-jump {
+  0% {
+    transform: translateY(4px);
+  }
+  33% {
+    transform: translateY(-5px);
+  }
+  66% {
+    transform: translateY(3px);
+  }
+  100% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes crt-hum-roll {
+  0% {
+    transform: translateY(0);
+    opacity: 0.85;
+  }
+  45% {
+    opacity: 1;
+  }
+  65% {
+    transform: translateY(125vh);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(125vh);
+    opacity: 0;
+  }
+}
+
+@keyframes crt-on-line {
+  0% {
+    background-size: 0% 100%;
+    opacity: 1;
+  }
+  24% {
+    background-size: 100% 100%;
+    opacity: 1;
+    filter: drop-shadow(0 0 18px rgb(255 255 255 / 0.9));
+  }
+  58% {
+    background-size: 100% 100%;
+    opacity: 1;
+    filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.5));
+  }
+  100% {
+    background-size: 100% 100%;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes crt-on-open {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+
+/* Print: a plain one-page resume. */
+@media print {
+  :root,
+  .dark {
+    --background: 255 255 255;
+    --foreground: 0 0 0;
+    --brand: 120 85 0;
+  }
+
+  nav,
+  .bg-scene,
+  .tv-snow,
+  .crt-scanlines,
+  .crt-hum,
+  .crt-sheen,
+  .crt-on,
+  .tv-osd,
+  .portrait-canvas,
+  [data-print-hide],
+  .glitch::before,
+  .glitch::after {
+    display: none !important;
+  }
+
+  main {
+    min-height: auto;
+    padding: 1rem 0;
+    text-shadow: none;
+  }
+
+  .portrait {
+    width: 140px !important;
+    height: 140px !important;
+  }
+
+  section {
+    margin-top: 1.5rem !important;
+  }
+
+  .work-list {
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 1.5rem;
+  }
+
+  .work-list > li {
+    border: 0 !important;
+    padding: 0.25rem 0 !important;
+  }
+
+  .work-list svg {
+    display: none;
+  }
+
+  .glitch {
+    animation: none;
+  }
+
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.75em;
+    color: rgb(0 0 0 / 0.6);
+  }
+}

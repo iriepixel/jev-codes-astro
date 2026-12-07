@@ -1,0 +1,393 @@
+---
+/**
+ * Yellow duotone portrait with a live <canvas> analog CRT/VHS glitch engine.
+ * The underlying <img> stays in place for instant LCP, SEO, print, and
+ * `prefers-reduced-motion: reduce`.
+ *
+ * Optimized for smooth frame rates: 300x300 exact backing resolution, cached
+ * scanline overlay (1 blit instead of 100+ fillRects), batched additive RGB
+ * blend passes (2 state switches per frame), and 30fps burst / 10fps idle caps.
+ */
+---
+
+<button
+  type="button"
+  data-portrait
+  class="group relative mb-4 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-4 focus-visible:ring-offset-background md:mb-8"
+  aria-label="Change portrait colour channel"
+  title="Click to switch channel"
+>
+  <span
+    class="portrait relative block size-[200px] overflow-hidden rounded-full ring-1 ring-brand/40 transition-transform duration-500 group-hover:scale-[1.02] group-active:scale-[0.98] md:size-[300px]"
+  >
+    <img
+      data-portrait-base
+      class="portrait-base size-full transition-[filter] duration-500"
+      style="filter: hue-rotate(0deg)"
+      src="/iriepixel.webp"
+      alt="Portrait of Jev"
+      width="300"
+      height="300"
+      fetchpriority="high"
+      loading="eager"
+      decoding="async"
+    />
+    <canvas
+      data-portrait-canvas
+      aria-hidden="true"
+      class="portrait-canvas pointer-events-none absolute inset-0 size-full opacity-0 transition-opacity duration-300"
+    ></canvas>
+  </span>
+</button>
+
+<script>
+  import {
+    triggerSignalBurst,
+    TV_BURST_EVENT,
+    TV_CHANNEL_EVENT,
+    type BurstIntensity,
+    type TvBurstDetail,
+  } from "@/lib/tv-signal";
+
+  const STEPS = 6; // 360° / 6 = yellow, green, cyan, blue, magenta, red, back to yellow
+  const SIZE = 300; // Exact 1:1 display size for the portrait circle
+
+  const button = document.querySelector<HTMLButtonElement>("[data-portrait]");
+  const baseImg = button?.querySelector<HTMLImageElement>("[data-portrait-base]");
+  const canvas = button?.querySelector<HTMLCanvasElement>("[data-portrait-canvas]");
+
+  if (button && baseImg) {
+    let step = 0;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion || !canvas) {
+      button.addEventListener("click", () => {
+        step = (step + 1) % STEPS;
+        baseImg.style.filter = `hue-rotate(${(step * 360) / STEPS}deg)`;
+      });
+    } else {
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (ctx) {
+        canvas.width = SIZE;
+        canvas.height = SIZE;
+
+        const makeOffscreen = () => {
+          const c = document.createElement("canvas");
+          c.width = SIZE;
+          c.height = SIZE;
+          return c;
+        };
+
+        const srcCanvas = makeOffscreen();
+        const rCanvas = makeOffscreen();
+        const gCanvas = makeOffscreen();
+        const bCanvas = makeOffscreen();
+        const scanCanvas = makeOffscreen();
+        const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true })!;
+        const rCtx = rCanvas.getContext("2d")!;
+        const gCtx = gCanvas.getContext("2d")!;
+        const bCtx = bCanvas.getContext("2d")!;
+
+        // Pre-bake internal portrait scanlines once (1 drawImage per frame).
+        const scanCtx = scanCanvas.getContext("2d")!;
+        scanCtx.fillStyle = "#000000";
+        for (let y = 0; y < SIZE; y += 3) {
+          scanCtx.fillRect(0, y, SIZE, 1);
+        }
+
+        let channelsReady = false;
+        let basePixels: Uint8ClampedArray | null = null;
+
+        const rebuildChannels = (hueDeg: number) => {
+          if (!basePixels) return;
+          const rad = (hueDeg * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+
+          const m00 = 0.213 + cos * 0.787 - sin * 0.213;
+          const m01 = 0.715 - cos * 0.715 - sin * 0.715;
+          const m02 = 0.072 - cos * 0.072 + sin * 0.928;
+          const m10 = 0.213 - cos * 0.213 + sin * 0.143;
+          const m11 = 0.715 + cos * 0.285 + sin * 0.14;
+          const m12 = 0.072 - cos * 0.072 - sin * 0.283;
+          const m20 = 0.213 - cos * 0.213 - sin * 0.787;
+          const m21 = 0.715 - cos * 0.715 + sin * 0.715;
+          const m22 = 0.072 + cos * 0.928 + sin * 0.072;
+
+          const len = basePixels.length;
+          const fullImg = srcCtx.createImageData(SIZE, SIZE);
+          const rImg = rCtx.createImageData(SIZE, SIZE);
+          const gImg = gCtx.createImageData(SIZE, SIZE);
+          const bImg = bCtx.createImageData(SIZE, SIZE);
+
+          const fullD = fullImg.data;
+          const rD = rImg.data;
+          const gD = gImg.data;
+          const bD = bImg.data;
+
+          for (let i = 0; i < len; i += 4) {
+            const sr = basePixels[i];
+            const sg = basePixels[i + 1];
+            const sb = basePixels[i + 2];
+            const sa = basePixels[i + 3];
+
+            const nr =
+              hueDeg === 0 ? sr : Math.max(0, Math.min(255, sr * m00 + sg * m01 + sb * m02));
+            const ng =
+              hueDeg === 0 ? sg : Math.max(0, Math.min(255, sr * m10 + sg * m11 + sb * m12));
+            const nb =
+              hueDeg === 0 ? sb : Math.max(0, Math.min(255, sr * m20 + sg * m21 + sb * m22));
+
+            fullD[i] = nr;
+            fullD[i + 1] = ng;
+            fullD[i + 2] = nb;
+            fullD[i + 3] = sa;
+
+            rD[i] = nr;
+            rD[i + 3] = sa;
+
+            gD[i + 1] = ng;
+            gD[i + 3] = sa;
+
+            bD[i + 2] = nb;
+            bD[i + 3] = sa;
+          }
+
+          srcCtx.putImageData(fullImg, 0, 0);
+          rCtx.putImageData(rImg, 0, 0);
+          gCtx.putImageData(gImg, 0, 0);
+          bCtx.putImageData(bImg, 0, 0);
+          channelsReady = true;
+        };
+
+        let burstStart = 0;
+        let burstEnd = 0;
+        let burstType: BurstIntensity = "micro";
+        let burstDir: -1 | 1 = 1;
+        let doVerticalRoll = false;
+        let waveSeed = 0;
+
+        // Reusable typed buffers for horizontal slice batching (zero GC per frame).
+        const MAX_SLICES = 24;
+        const sliceY = new Int16Array(MAX_SLICES);
+        const sliceH = new Int16Array(MAX_SLICES);
+        const sliceDx = new Float32Array(MAX_SLICES);
+        const sliceChroma = new Float32Array(MAX_SLICES);
+
+        window.addEventListener(TV_BURST_EVENT, (e) => {
+          const detail = (e as CustomEvent<TvBurstDetail>).detail;
+          const now = performance.now();
+          burstStart = now;
+          burstEnd = now + detail.duration;
+          burstType = detail.intensity;
+          burstDir = detail.direction;
+          waveSeed = Math.random() * Math.PI * 2;
+          doVerticalRoll =
+            detail.intensity === "zap" ||
+            (detail.intensity === "heavy" && Math.random() < 0.82) ||
+            (detail.intensity === "medium" && Math.random() < 0.3);
+        });
+
+        // 30fps during bursts (authentic VHS cadence, avoids 120fps ProMotion spin),
+        // 10fps gentle breathing at rest.
+        const BURST_INTERVAL = 33;
+        const IDLE_INTERVAL = 100;
+        let lastFrame = 0;
+        let rafId = 0;
+
+        const drawWrapped = (img: HTMLCanvasElement, dx: number, dy: number) => {
+          ctx.drawImage(img, dx, dy);
+          if (dy > 0) ctx.drawImage(img, dx, dy - SIZE);
+          else if (dy < 0) ctx.drawImage(img, dx, dy + SIZE);
+        };
+
+        const render = (now: number) => {
+          rafId = requestAnimationFrame(render);
+          if (!channelsReady || document.hidden) return;
+
+          const inBurst = now < burstEnd;
+          const minInterval = inBurst ? BURST_INTERVAL : IDLE_INTERVAL;
+          if (now - lastFrame < minInterval) return;
+          lastFrame = now;
+
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = "#080808";
+          ctx.fillRect(0, 0, SIZE, SIZE);
+
+          if (!inBurst) {
+            const drift = Math.sin(now * 0.0028) * 1.6 + (Math.random() - 0.5) * 0.5;
+            ctx.globalCompositeOperation = "lighter";
+            ctx.drawImage(rCanvas, -drift, 0);
+            ctx.drawImage(gCanvas, 0, 0);
+            ctx.drawImage(bCanvas, drift, 0);
+            ctx.globalCompositeOperation = "source-over";
+
+            if (Math.random() < 0.5) {
+              const lines = Math.random() < 0.35 ? 2 : 1;
+              for (let l = 0; l < lines; l++) {
+                const sy = Math.floor(Math.random() * (SIZE - 8));
+                const sh = 2 + Math.floor(Math.random() * 5);
+                const sx = (Math.random() - 0.5) * 6;
+                ctx.drawImage(srcCanvas, 0, sy, SIZE, sh, sx, sy, SIZE, sh);
+              }
+            }
+
+            ctx.globalAlpha = 0.13;
+            ctx.drawImage(scanCanvas, 0, 0);
+            ctx.globalAlpha = 1;
+            return;
+          }
+
+          const progress = Math.min(1, (now - burstStart) / Math.max(1, burstEnd - burstStart));
+          const envelope = Math.pow(Math.sin(progress * Math.PI), 0.75);
+          const power =
+            burstType === "zap"
+              ? 1.35 * (1 - progress * 0.55)
+              : burstType === "heavy"
+                ? 1.25 * envelope
+                : burstType === "medium"
+                  ? 0.9 * envelope
+                  : 0.55 * envelope;
+
+          let vOffset = 0;
+          if (doVerticalRoll) {
+            const slip =
+              burstType === "zap"
+                ? Math.sin(progress * Math.PI * 2) * 38 * (1 - progress)
+                : burstType === "heavy"
+                  ? Math.sin(progress * Math.PI) * 64 * burstDir
+                  : Math.sin(progress * Math.PI) * 24 * burstDir;
+            vOffset = Math.round(slip);
+          }
+
+          const degaussOsc =
+            burstType === "zap" ? Math.sin(progress * Math.PI * 6) * 12 * (1 - progress) : 0;
+          const rgbSplit =
+            (3.5 + power * 13 + Math.random() * power * 7) * burstDir + degaussOsc;
+          const vChroma = (Math.random() - 0.5) * power * 4;
+
+          // Pre-compute horizontal tear slices so we batch blend modes cleanly.
+          const sliceCount = Math.min(MAX_SLICES, Math.round(10 + power * 12));
+          const wavePhase = waveSeed + now * 0.032;
+          for (let s = 0; s < sliceCount; s++) {
+            const sy = Math.floor(Math.random() * SIZE);
+            const isChunky = s < 3 && power > 0.65;
+            const sh = isChunky
+              ? 12 + Math.floor(Math.random() * 18)
+              : 2 + Math.floor(Math.random() * (power > 0.6 ? 12 : 6));
+            sliceY[s] = sy;
+            sliceH[s] = sh;
+            sliceDx[s] =
+              Math.sin(sy * 0.052 + wavePhase) * power * 16 +
+              (Math.random() - 0.5) * power * (isChunky ? 42 : 32);
+            sliceChroma[s] = (Math.random() - 0.5) * power * 12;
+          }
+
+          // Pass 1 (additive "lighter"): full-frame RGB convergence split.
+          ctx.globalCompositeOperation = "lighter";
+          drawWrapped(rCanvas, -rgbSplit, vOffset - vChroma);
+          drawWrapped(gCanvas, degaussOsc * 0.4, vOffset);
+          drawWrapped(bCanvas, rgbSplit, vOffset + vChroma);
+
+          // Pass 2 ("source-over"): clear all slice strips in one batch.
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = "#080808";
+          for (let s = 0; s < sliceCount; s++) {
+            ctx.fillRect(0, sliceY[s], SIZE, sliceH[s]);
+          }
+
+          // Pass 3 (additive "lighter"): draw all RGB-split torn slices in one batch.
+          ctx.globalCompositeOperation = "lighter";
+          for (let s = 0; s < sliceCount; s++) {
+            const sy = sliceY[s];
+            const sh = sliceH[s];
+            const dx = sliceDx[s];
+            const sc = sliceChroma[s];
+            ctx.drawImage(rCanvas, 0, sy, SIZE, sh, dx - sc, sy, SIZE, sh);
+            ctx.drawImage(gCanvas, 0, sy, SIZE, sh, dx, sy, SIZE, sh);
+            ctx.drawImage(bCanvas, 0, sy, SIZE, sh, dx + sc, sy, SIZE, sh);
+          }
+
+          // Pass 4 ("source-over"): V-blanking bar, RF dropouts, flash, cached scanlines.
+          ctx.globalCompositeOperation = "source-over";
+
+          if (Math.abs(vOffset) > 6) {
+            const barY = vOffset > 0 ? vOffset - 5 : SIZE + vOffset;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.9)";
+            ctx.fillRect(0, barY, SIZE, 7);
+          }
+
+          const streakCount = Math.round(3 + power * 6);
+          for (let k = 0; k < streakCount; k++) {
+            const y = Math.floor(Math.random() * SIZE);
+            const x = Math.floor(Math.random() * (SIZE * 0.65));
+            const w = 24 + Math.floor(Math.random() * (SIZE * 0.65));
+            const h = Math.random() < 0.72 ? 1 : 2;
+            const isBright = Math.random() < 0.72;
+            ctx.fillStyle = isBright
+              ? `rgba(255, 255, 255, ${0.32 + Math.random() * 0.54 * Math.min(1, power)})`
+              : `rgba(0, 0, 0, ${0.4 + Math.random() * 0.45 * Math.min(1, power)})`;
+            ctx.fillRect(x, y, w, h);
+          }
+
+          if (
+            (burstType === "zap" && progress < 0.28) ||
+            (burstType === "heavy" && Math.random() < 0.14)
+          ) {
+            const flash = burstType === "zap" ? (1 - progress / 0.28) * 0.24 : 0.12;
+            ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
+            ctx.fillRect(0, 0, SIZE, SIZE);
+          }
+
+          ctx.globalAlpha = 0.18 + Math.min(0.1, power * 0.07);
+          ctx.drawImage(scanCanvas, 0, 0);
+          ctx.globalAlpha = 1;
+        };
+
+        const initFromImage = () => {
+          srcCtx.drawImage(baseImg, 0, 0, SIZE, SIZE);
+          basePixels = srcCtx.getImageData(0, 0, SIZE, SIZE).data;
+          rebuildChannels((step * 360) / STEPS);
+          canvas.classList.remove("opacity-0");
+          canvas.classList.add("opacity-100");
+          if (!rafId) rafId = requestAnimationFrame(render);
+        };
+
+        if (baseImg.complete && baseImg.naturalWidth > 0) {
+          initFromImage();
+        } else {
+          baseImg.addEventListener("load", initFromImage, { once: true });
+        }
+
+        if (window.matchMedia("(hover: hover)").matches) {
+          button.addEventListener("pointerenter", () => {
+            triggerSignalBurst("micro", { duration: 180 });
+          });
+        }
+
+        const switchToStep = (nextStep: number) => {
+          step = ((nextStep % STEPS) + STEPS) % STEPS;
+          const hue = (step * 360) / STEPS;
+          baseImg.style.filter = `hue-rotate(${hue}deg)`;
+          rebuildChannels(hue);
+          triggerSignalBurst("zap", { channel: step + 1 });
+        };
+
+        button.addEventListener("click", () => switchToStep(step + 1));
+        window.addEventListener(TV_CHANNEL_EVENT, (e) => {
+          const ch = (e as CustomEvent<{ channel: number }>).detail.channel;
+          if (ch >= 1 && ch <= STEPS) switchToStep(ch - 1);
+        });
+
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          } else if (!document.hidden && channelsReady && !rafId) {
+            rafId = requestAnimationFrame(render);
+          }
+        });
+      }
+    }
+  }
+</script>

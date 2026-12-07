@@ -1,0 +1,70 @@
+---
+import LucideIcon from "@/components/icons/LucideIcon.astro";
+
+interface Props {
+  email: string;
+  class?: string;
+}
+
+const { email, class: className = "" } = Astro.props;
+---
+
+<!--
+  Paper-plane email link. It is a real mailto: link, so on phones and tablets
+  (no hover) it opens the mail app. On devices with a pointer the click is
+  intercepted and the address is copied instead, with a tooltip under the icon
+  (also shown when triggered via the `c` shortcut, which fires the same event).
+-->
+<span class="relative inline-flex" data-copy-email-root>
+  <a
+    href={`mailto:${email}`}
+    data-copy-email={email}
+    class={className}
+    aria-label={`Email ${email}`}
+    title={email}
+  >
+    <LucideIcon name="send" class="size-[22px] md:size-6" aria-hidden="true" />
+  </a>
+  <span
+    role="status"
+    aria-live="polite"
+    data-copy-toast
+    class="pointer-events-none absolute right-0 top-full mt-4"
+  ></span>
+</span>
+
+<script>
+  import { copyEmail, TOAST_EVENT } from "@/lib/copy-email";
+
+  const root = document.querySelector<HTMLElement>("[data-copy-email-root]");
+  const link = root?.querySelector<HTMLAnchorElement>("[data-copy-email]");
+  const status = root?.querySelector<HTMLSpanElement>("[data-copy-toast]");
+
+  if (link) {
+    link.addEventListener("click", (e) => {
+      const touch = window.matchMedia("(hover: none)").matches;
+      if (touch) return; // let the mailto: link open the mail app
+      e.preventDefault();
+      const email = link.dataset.copyEmail;
+      if (email) void copyEmail(email);
+    });
+  }
+
+  if (status) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    window.addEventListener(TOAST_EVENT, (e) => {
+      const message = (e as CustomEvent<string>).detail;
+      status.replaceChildren();
+      const pill = document.createElement("span");
+      pill.className =
+        "tip-in tip-in-right block whitespace-nowrap rounded-md border border-foreground/10 bg-background/95 px-2.5 py-1 text-xs text-foreground shadow-lg backdrop-blur";
+      pill.textContent = message;
+      status.appendChild(pill);
+
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        status.replaceChildren();
+      }, 2000);
+    });
+  }
+</script>

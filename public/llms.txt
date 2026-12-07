@@ -1,0 +1,26 @@
+# Jev — Full Stack Web Developer
+
+> Personal site for Jev, a Full Stack Web Developer based in Brighton, UK with 15+ years of commercial experience building ecommerce storefronts and web applications.
+
+## About
+I'm Jev, a full-stack web developer based in Brighton. These days I build ecommerce storefronts and web apps at Alumier, mostly with React, Remix and Shopify Hydrogen, after fifteen years of doing this for brands and agencies.
+
+## Current Stack
+- TypeScript
+- React
+- Shopify
+- Remix
+- Shopify Hydrogen
+- Claude
+
+## Selected Past Work
+- [Timothy London](https://timothy.london)
+- [Alfa Systems](https://www.alfasystems.com)
+- [Fairr](https://www.fairr.org)
+- [US SIF](https://www.ussif.org)
+
+## Contact & Profiles
+- Website: https://jev.codes
+- Email: hi@jev.codes
+- LinkedIn: https://www.linkedin.com/in/iriepixel/
+- GitHub: https://github.com/iriepixel

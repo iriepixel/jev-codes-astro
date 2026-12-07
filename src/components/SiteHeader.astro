@@ -1,0 +1,29 @@
+---
+/**
+ * Fixed top bar. Transparent at the top of the page; once the visitor scrolls
+ * it gains a translucent, blurred background so content doesn't collide with
+ * the icons.
+ */
+---
+
+<nav
+  aria-label="Contact"
+  data-site-header
+  class="fixed inset-x-0 top-0 z-10 flex items-center justify-end gap-5 bg-transparent px-6 py-5 transition-[background-color,backdrop-filter] duration-300 md:px-8 md:py-6"
+>
+  <slot />
+</nav>
+
+<script>
+  const nav = document.querySelector<HTMLElement>("[data-site-header]");
+  if (nav) {
+    const update = () => {
+      const scrolled = window.scrollY > 8;
+      nav.classList.toggle("bg-background/80", scrolled);
+      nav.classList.toggle("backdrop-blur-md", scrolled);
+      nav.classList.toggle("bg-transparent", !scrolled);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+  }
+</script>

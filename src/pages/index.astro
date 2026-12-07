@@ -1,0 +1,173 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import TypeScriptIcon from "@/components/icons/TypeScript.astro";
+import ReactIcon from "@/components/icons/ReactIcon.astro";
+import ShopifyIcon from "@/components/icons/Shopify.astro";
+import RemixIcon from "@/components/icons/Remix.astro";
+import HydrogenIcon from "@/components/icons/Hydrogen.astro";
+import ClaudeIcon from "@/components/icons/Claude.astro";
+import LucideIcon, { type LucideIconName } from "@/components/icons/LucideIcon.astro";
+import ThemeToggle from "@/components/ThemeToggle.astro";
+import SiteHeader from "@/components/SiteHeader.astro";
+import CopyEmailButton from "@/components/CopyEmailButton.astro";
+import PointerGlow from "@/components/PointerGlow.astro";
+import Portrait from "@/components/Portrait.astro";
+import BioToggle from "@/components/BioToggle.astro";
+import BgScene from "@/components/BgScene.astro";
+import TvScreen from "@/components/TvScreen.astro";
+import { currently, linkedinUrl } from "@/lib/site";
+import { requestEmail, requestOrigin } from "@/lib/request";
+
+// Simple Icons marks fill their viewbox edge to edge, while developer-icons
+// glyphs carry padding, so they get a smaller size to match optically.
+const stack = [
+  { name: "TypeScript", Icon: TypeScriptIcon },
+  { name: "React", Icon: ReactIcon },
+  { name: "Shopify", Icon: ShopifyIcon, color: "#95bf47", size: 30 },
+  { name: "Remix", Icon: RemixIcon, size: 23 }, // currentColor: follows the theme
+  { name: "Shopify Hydrogen", Icon: HydrogenIcon, color: "currentColor", size: 34 },
+  { name: "Claude", Icon: ClaudeIcon, color: "#d97757", size: 27 },
+];
+
+// Add a short `blurb` to any entry to show what the work was, e.g.
+// { name: "Acme", href: "...", blurb: "Hydrogen storefront" }.
+const work: { name: string; href: string; blurb?: string }[] = [
+  { name: "Timothy London", href: "https://timothy.london" },
+  { name: "Alfa Systems", href: "https://www.alfasystems.com" },
+  { name: "Fairr", href: "https://www.fairr.org" },
+  { name: "US SIF", href: "https://www.ussif.org" },
+];
+
+const social: { name: string; href: string; icon: LucideIconName }[] = [
+  { name: "LinkedIn", href: linkedinUrl, icon: "user-round" },
+];
+
+const sectionLabel =
+  "mb-5 text-center text-xs font-medium uppercase tracking-[0.2em] text-foreground/50";
+
+const focusRing =
+  "rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+const navItem = `${focusRing} -m-2 inline-flex items-center justify-center p-2 text-foreground/60 transition-colors hover:text-brand focus-visible:text-brand`;
+
+const email = requestEmail(Astro.request);
+const origin = requestOrigin(Astro.request);
+---
+
+<Layout email={email} origin={origin} preloadPortrait>
+  <main class="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background py-14 text-foreground md:py-16">
+    <BgScene />
+    <TvScreen />
+    <PointerGlow />
+
+    <SiteHeader>
+      <ThemeToggle class={navItem} />
+      {
+        social.map(({ name, href, icon }) => (
+          <a
+            class={navItem}
+            href={href}
+            aria-label={name}
+            title={href.replace("https://", "")}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <LucideIcon name={icon} class="size-[22px] md:size-6" />
+          </a>
+        ))
+      }
+      <CopyEmailButton email={email} class={navItem} />
+    </SiteHeader>
+
+    <div class="relative z-[1]">
+      <Portrait />
+    </div>
+
+    <h1
+      class="glitch relative z-[1] my-4 text-[32px] font-bold tracking-tight md:text-[48px]"
+      data-glitch="Jev"
+    >
+      Jev
+    </h1>
+
+    <div class="relative z-[1] flex flex-col items-center gap-3 px-10">
+      <BioToggle title="Full Stack Web Developer" />
+      <p class="flex flex-col items-center justify-center gap-x-2.5 gap-y-1 text-sm text-foreground/60 sm:flex-row">
+        <span class="inline-flex items-center gap-1.5">
+          <LucideIcon name="map-pin" class="size-3.5 text-foreground/40" aria-hidden="true" />
+          Brighton, UK
+        </span>
+        <span aria-hidden="true" class="hidden text-foreground/25 sm:inline">·</span>
+        <span class="inline-flex items-center gap-1.5">
+          <LucideIcon name="briefcase" class="size-3.5 text-foreground/40" aria-hidden="true" />
+          15+ years of commercial experience
+        </span>
+      </p>
+      {
+        currently && (
+          <p class="mt-1 inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/10 px-3.5 py-1 text-xs text-foreground/80">
+            <span
+              aria-hidden="true"
+              class="size-1.5 rounded-full bg-emerald-600 motion-safe:animate-pulse dark:bg-emerald-400"
+            />
+            {currently}
+          </p>
+        )
+      }
+    </div>
+
+    <section class="relative z-[1] mt-10 md:mt-12">
+      <h2 class={sectionLabel}>Current Stack</h2>
+      <ul class="flex flex-wrap justify-center gap-5 sm:gap-6">
+        {
+          stack.map(({ name, Icon, color, size = 30 }) => (
+            <li
+              tabindex="0"
+              aria-label={name}
+              class={`${focusRing} stack-item relative flex size-[34px] items-center justify-center text-foreground`}
+            >
+              <Icon size={size} color={color} aria-label={name} role="img" />
+              <span
+                aria-hidden="true"
+                class="stack-tip pointer-events-none absolute left-1/2 top-full z-10 mt-3 -translate-x-1/2"
+              >
+                <span class="tip-in tip-in-center block whitespace-nowrap rounded-md border border-foreground/10 bg-background/95 px-2.5 py-1 text-xs text-foreground shadow-lg backdrop-blur">
+                  {name}
+                </span>
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="relative z-[1] mt-10 md:mt-12">
+      <h2 class={sectionLabel}>Past Work</h2>
+      <ul class="work-list flex flex-col divide-solid divide-foreground/15 text-center text-foreground/70 max-md:divide-y max-md:text-[14px] md:flex-row md:divide-x">
+        {
+          work.map(({ name, href, blurb }) => (
+            <li class="flex justify-center max-md:py-2 md:px-4">
+              <a
+                class={`${focusRing} group flex flex-col items-center transition-colors hover:text-brand focus-visible:text-brand`}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span class="inline-flex items-center gap-1">
+                  {name}
+                  <LucideIcon
+                    name="arrow-up-right"
+                    size={14}
+                    aria-hidden="true"
+                    class="opacity-40 transition-opacity group-hover:opacity-100 touch:opacity-100"
+                  />
+                </span>
+                {blurb && <span class="text-xs text-foreground/40">{blurb}</span>}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </main>
+</Layout>
