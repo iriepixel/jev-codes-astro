@@ -3,6 +3,7 @@ import "@fontsource/geist/latin-400.css";
 import "@fontsource/geist/latin-500.css";
 import "@fontsource/geist/latin-700.css";
 import geist400Url from "@fontsource/geist/files/geist-latin-400-normal.woff2?url";
+import geist500Url from "@fontsource/geist/files/geist-latin-500-normal.woff2?url";
 import geist700Url from "@fontsource/geist/files/geist-latin-700-normal.woff2?url";
 import "@/styles/globals.css";
 import Shortcuts from "@/components/Shortcuts.astro";
@@ -71,8 +72,13 @@ const personJsonLd = {
     }
 
     <link rel="preload" as="font" type="font/woff2" href={geist400Url} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={geist500Url} crossorigin />
     <link rel="preload" as="font" type="font/woff2" href={geist700Url} crossorigin />
-    {preloadPortrait && <link rel="preload" as="image" href="/iriepixel.webp" type="image/webp" />}
+    {
+      preloadPortrait && (
+        <link rel="preload" as="image" href="/iriepixel.webp" type="image/webp" fetchpriority="high" />
+      )
+    }
 
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icon.png" type="image/png" sizes="64x64" />

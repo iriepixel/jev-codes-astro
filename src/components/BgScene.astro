@@ -22,12 +22,10 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (container && !reducedMotion) {
-    const schedule =
-      window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 150));
-    schedule(() => {
-      void import("@/lib/bg-scene").then(({ mountBgScene }) => {
-        mountBgScene(container);
-      });
+    // Load asynchronously right away so it doesn't block first paint yet is
+    // ready as the CRT power-on curtain opens.
+    void import("@/lib/bg-scene").then(({ mountBgScene }) => {
+      mountBgScene(container);
     });
   }
 </script>
