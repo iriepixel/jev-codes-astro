@@ -1,166 +1,211 @@
-import {
-  BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  EdgesGeometry,
-  FogExp2,
-  Group,
-  Line,
-  LineBasicMaterial,
-  LineLoop,
-  LineSegments,
-  PerspectiveCamera,
-  Points,
-  PointsMaterial,
-  Scene,
-  WebGLRenderer,
-} from "three";
 import { TV_BURST_EVENT, type BurstIntensity, type TvBurstDetail } from "@/lib/tv-signal";
 
-const DARK_ACCENTS = [0xf2c128, 0x4ade80, 0x38e5ff, 0x60a5fa, 0xe879f9, 0xf87171];
-const LIGHT_ACCENTS = [0x9a6d00, 0x15803d, 0x0e7490, 0x1d4ed8, 0xa21caf, 0xb91c1c];
-const DARK_BASE = new Color(0x9a968b);
-const LIGHT_BASE = new Color(0x6b6560);
+type Rgb = [number, number, number];
 
-/** Creates a 2D circle LineLoop in the XY plane at depth `z`. */
-function makeCircle(radius: number, segments: number, z: number, mat: LineBasicMaterial) {
-  const pts = new Float32Array(segments * 3);
-  for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pts[i * 3] = Math.cos(a) * radius;
-    pts[i * 3 + 1] = Math.sin(a) * radius;
-    pts[i * 3 + 2] = z;
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new BufferAttribute(pts, 3));
-  return new LineLoop(geo, mat);
+const DARK_ACCENTS: Rgb[] = [
+  [0xf2, 0xc1, 0x28],
+  [0x4a, 0xde, 0x80],
+  [0x38, 0xe5, 0xff],
+  [0x60, 0xa5, 0xfa],
+  [0xe8, 0x79, 0xf9],
+  [0xf8, 0x71, 0x71],
+];
+const LIGHT_ACCENTS: Rgb[] = [
+  [0x9a, 0x6d, 0x00],
+  [0x15, 0x80, 0x3d],
+  [0x0e, 0x74, 0x90],
+  [0x1d, 0x4e, 0xd8],
+  [0xa2, 0x1c, 0xaf],
+  [0xb9, 0x1c, 0x1c],
+];
+const DARK_BASE: Rgb = [0x9a, 0x96, 0x8b];
+const LIGHT_BASE: Rgb = [0x6b, 0x65, 0x60];
+
+type Mat3 = [number, number, number, number, number, number, number, number, number];
+
+/** Computes an XYZ-order Euler rotation matrix (matches Three.js default Euler). */
+function eulerXYZ(rx: number, ry: number, rz: number): Mat3 {
+  const cx = Math.cos(rx);
+  const sx = Math.sin(rx);
+  const cy = Math.cos(ry);
+  const sy = Math.sin(ry);
+  const cz = Math.cos(rz);
+  const sz = Math.sin(rz);
+
+  const ae = cx * cz;
+  const af = cx * sz;
+  const be = sx * cz;
+  const bf = sx * sz;
+
+  return [
+    cy * cz,
+    -cy * sz,
+    sy,
+    af + be * sy,
+    ae - bf * sy,
+    -sx * cy,
+    bf - ae * sy,
+    be + af * sy,
+    cx * cy,
+  ];
 }
 
-/** Creates a closed rectangle LineLoop centered at (cx, cy, z). */
-function makeRect(cx: number, cy: number, w: number, h: number, z: number, mat: LineBasicMaterial) {
-  const hw = w / 2;
-  const hh = h / 2;
-  const pts = new Float32Array([
-    cx - hw, cy - hh, z,
-    cx + hw, cy - hh, z,
-    cx + hw, cy + hh, z,
-    cx - hw, cy + hh, z,
-  ]);
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new BufferAttribute(pts, 3));
-  return new LineLoop(geo, mat);
-}
-
-/** Creates an arbitrary set of line segments from flat [x1,y1,z1, x2,y2,z2, ...] coords. */
-function makeSegments(coords: number[], mat: LineBasicMaterial) {
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new BufferAttribute(new Float32Array(coords), 3));
-  return new LineSegments(geo, mat);
-}
-
-/** Builds a spinning VHS tape reel with asymmetric tape pack + 6 sprocket teeth. */
-function buildReel(
-  tapeRadius: number,
-  primaryMat: LineBasicMaterial,
-  detailMat: LineBasicMaterial,
+function pushCircle(
+  out: number[],
+  cx: number,
+  cy: number,
+  radius: number,
+  segments: number,
+  z: number,
 ) {
-  const reel = new Group();
+  for (let i = 0; i < segments; i++) {
+    const a0 = (i / segments) * Math.PI * 2;
+    const a1 = ((i + 1) / segments) * Math.PI * 2;
+    out.push(
+      cx + Math.cos(a0) * radius,
+      cy + Math.sin(a0) * radius,
+      z,
+      cx + Math.cos(a1) * radius,
+      cy + Math.sin(a1) * radius,
+      z,
+    );
+  }
+}
+
+function pushRect(out: number[], cx: number, cy: number, w: number, h: number, z: number) {
+  const x0 = cx - w / 2;
+  const x1 = cx + w / 2;
+  const y0 = cy - h / 2;
+  const y1 = cy + h / 2;
+  out.push(
+    x0, y0, z, x1, y0, z,
+    x1, y0, z, x1, y1, z,
+    x1, y1, z, x0, y1, z,
+    x0, y1, z, x0, y0, z,
+  );
+}
+
+function pushBoxEdges(out: number[], w: number, h: number, d: number) {
+  const x = w / 2;
+  const y = h / 2;
+  const z = d / 2;
+  // Front face
+  pushRect(out, 0, 0, w, h, z);
+  // Back face
+  pushRect(out, 0, 0, w, h, -z);
+  // 4 depth struts
+  out.push(
+    -x, -y, -z, -x, -y, z,
+    x, -y, -z, x, -y, z,
+    x, y, -z, x, y, z,
+    -x, y, -z, -x, y, z,
+  );
+}
+
+/** Builds a VHS tape reel's static local segment list (rotated each frame in Z). */
+function buildReelSegments(tapeRadius: number) {
+  const primary: number[] = [];
+  const detail: number[] = [];
   const hubR = 0.22;
   const holeR = 0.13;
 
-  reel.add(makeCircle(tapeRadius, 32, 0.08, primaryMat));
-  reel.add(makeCircle(tapeRadius, 32, -0.08, detailMat));
-  reel.add(makeCircle((tapeRadius + hubR) * 0.52, 24, 0.06, detailMat));
+  pushCircle(primary, 0, 0, tapeRadius, 28, 0.08);
+  pushCircle(detail, 0, 0, tapeRadius, 28, -0.08);
+  pushCircle(detail, 0, 0, (tapeRadius + hubR) * 0.52, 22, 0.06);
+  pushCircle(primary, 0, 0, hubR, 20, 0.11);
+  pushCircle(primary, 0, 0, holeR, 16, 0.11);
 
-  reel.add(makeCircle(hubR, 24, 0.11, primaryMat));
-  reel.add(makeCircle(holeR, 18, 0.11, primaryMat));
-
-  const spokes: number[] = [];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    spokes.push(ca * holeR, sa * holeR, 0.11, ca * hubR, sa * hubR, 0.11);
-    spokes.push(ca * hubR, sa * hubR, 0.08, ca * (tapeRadius * 0.92), sa * (tapeRadius * 0.92), 0.08);
-    spokes.push(ca * tapeRadius, sa * tapeRadius, -0.08, ca * tapeRadius, sa * tapeRadius, 0.08);
+    detail.push(ca * holeR, sa * holeR, 0.11, ca * hubR, sa * hubR, 0.11);
+    detail.push(
+      ca * hubR,
+      sa * hubR,
+      0.08,
+      ca * (tapeRadius * 0.92),
+      sa * (tapeRadius * 0.92),
+      0.08,
+    );
+    detail.push(
+      ca * tapeRadius,
+      sa * tapeRadius,
+      -0.08,
+      ca * tapeRadius,
+      sa * tapeRadius,
+      0.08,
+    );
   }
-  reel.add(makeSegments(spokes, detailMat));
-  return reel;
+
+  return {
+    primary: new Float32Array(primary),
+    detail: new Float32Array(detail),
+  };
 }
 
 /**
- * Builds an authentic wireframe VHS cassette (real 188x104x25mm proportions):
- * outer shell, top dust flap, spine label, recessed center viewing window,
- * two spinning asymmetric tape reels, magnetic tape path, and grip ribs.
+ * Builds an authentic wireframe VHS cassette (real 188x104x25mm proportions)
+ * as flat Float32Array segment buffers: outer shell, top dust flap, recessed
+ * viewing window, spine label, grip ribs, rear screws, tape path, and 2 reels.
  */
-function buildVhsCassette(primaryMat: LineBasicMaterial, detailMat: LineBasicMaterial) {
-  const root = new Group();
+function buildVhsGeometry() {
   const W = 3.76;
   const H = 2.08;
   const D = 0.52;
   const fz = D / 2 + 0.005;
   const bz = -D / 2 - 0.005;
+  const winY = 0.06;
 
-  const bodyGeo = new BoxGeometry(W, H, D);
-  const bodyEdges = new EdgesGeometry(bodyGeo);
-  bodyGeo.dispose();
-  root.add(new LineSegments(bodyEdges, primaryMat));
+  const primary: number[] = [];
+  const detail: number[] = [];
+  const ghost: number[] = [];
 
+  pushBoxEdges(primary, W, H, D);
+  pushBoxEdges(ghost, W, H, D);
+
+  // Top dust flap
   const flapY = H / 2 - 0.34;
-  root.add(
-    makeSegments(
-      [
-        -W / 2, flapY, fz, W / 2, flapY, fz,
-        -W / 2, flapY, fz, -W / 2, flapY, bz + 0.18,
-        W / 2, flapY, fz, W / 2, flapY, bz + 0.18,
-        -W / 2 + 0.16, H / 2 + 0.005, 0, W / 2 - 0.16, H / 2 + 0.005, 0,
-      ],
-      primaryMat,
-    ),
+  primary.push(
+    -W / 2, flapY, fz, W / 2, flapY, fz,
+    -W / 2, flapY, fz, -W / 2, flapY, bz + 0.18,
+    W / 2, flapY, fz, W / 2, flapY, bz + 0.18,
+    -W / 2 + 0.16, H / 2 + 0.005, 0, W / 2 - 0.16, H / 2 + 0.005, 0,
   );
 
-  const winY = 0.06;
+  // Recessed center viewing window
   const winW = 2.58;
   const winH = 0.94;
-  root.add(makeRect(0, winY, winW, winH, fz, primaryMat));
-  root.add(makeRect(0, winY, winW - 0.14, winH - 0.12, fz - 0.08, detailMat));
-  root.add(makeRect(0, winY, 0.56, winH - 0.12, fz, detailMat));
+  pushRect(primary, 0, winY, winW, winH, fz);
+  pushRect(detail, 0, winY, winW - 0.14, winH - 0.12, fz - 0.08);
+  pushRect(detail, 0, winY, 0.56, winH - 0.12, fz);
 
+  // Front label + ruled lines
   const lblY = -0.68;
-  root.add(makeRect(0, lblY, 2.38, 0.42, fz, detailMat));
-  root.add(
-    makeSegments(
-      [
-        -1.02, lblY + 0.07, fz, 1.02, lblY + 0.07, fz,
-        -1.02, lblY - 0.07, fz, 0.65, lblY - 0.07, fz,
-      ],
-      detailMat,
-    ),
+  pushRect(detail, 0, lblY, 2.38, 0.42, fz);
+  detail.push(
+    -1.02, lblY + 0.07, fz, 1.02, lblY + 0.07, fz,
+    -1.02, lblY - 0.07, fz, 0.65, lblY - 0.07, fz,
   );
 
-  root.add(
-    makeSegments(
-      [
-        -1.45, -H / 2 - 0.005, -0.15, 1.45, -H / 2 - 0.005, -0.15,
-        -1.45, -H / 2 - 0.005, 0.15, 1.45, -H / 2 - 0.005, 0.15,
-        -1.45, -H / 2 - 0.005, -0.15, -1.45, -H / 2 - 0.005, 0.15,
-        1.45, -H / 2 - 0.005, -0.15, 1.45, -H / 2 - 0.005, 0.15,
-      ],
-      detailMat,
-    ),
+  // Bottom spine label
+  detail.push(
+    -1.45, -H / 2 - 0.005, -0.15, 1.45, -H / 2 - 0.005, -0.15,
+    -1.45, -H / 2 - 0.005, 0.15, 1.45, -H / 2 - 0.005, 0.15,
+    -1.45, -H / 2 - 0.005, -0.15, -1.45, -H / 2 - 0.005, 0.15,
+    1.45, -H / 2 - 0.005, -0.15, 1.45, -H / 2 - 0.005, 0.15,
   );
 
-  const grips: number[] = [];
+  // Side grip ribs
   for (let i = 0; i < 4; i++) {
     const gy = -0.45 + i * 0.16;
-    grips.push(-W / 2 + 0.08, gy, fz, -W / 2 + 0.36, gy, fz);
-    grips.push(W / 2 - 0.36, gy, fz, W / 2 - 0.08, gy, fz);
+    detail.push(-W / 2 + 0.08, gy, fz, -W / 2 + 0.36, gy, fz);
+    detail.push(W / 2 - 0.36, gy, fz, W / 2 - 0.08, gy, fz);
   }
-  root.add(makeSegments(grips, detailMat));
 
-  root.add(makeCircle(0.32, 24, bz, detailMat).translateX(-0.82).translateY(winY));
-  root.add(makeCircle(0.32, 24, bz, detailMat).translateX(0.82).translateY(winY));
+  // Rear drive hubs & corner screws
+  pushCircle(detail, -0.82, winY, 0.32, 20, bz);
+  pushCircle(detail, 0.82, winY, 0.32, 20, bz);
   const screws: Array<[number, number]> = [
     [-W / 2 + 0.22, -H / 2 + 0.22],
     [W / 2 - 0.22, -H / 2 + 0.22],
@@ -168,69 +213,44 @@ function buildVhsCassette(primaryMat: LineBasicMaterial, detailMat: LineBasicMat
     [W / 2 - 0.22, H / 2 - 0.22],
   ];
   for (const [sx, sy] of screws) {
-    root.add(makeCircle(0.06, 12, bz, detailMat).translateX(sx).translateY(sy));
+    pushCircle(detail, sx, sy, 0.06, 10, bz);
   }
 
-  const tapePath = new BufferGeometry();
-  tapePath.setAttribute(
-    "position",
-    new BufferAttribute(
-      new Float32Array([
-        -1.26, winY + 0.2, 0,
-        -1.58, H / 2 - 0.2, 0,
-        1.58, H / 2 - 0.2, 0,
-        1.18, winY + 0.18, 0,
-      ]),
-      3,
-    ),
+  // Internal magnetic tape path
+  detail.push(
+    -1.26, winY + 0.2, 0, -1.58, H / 2 - 0.2, 0,
+    -1.58, H / 2 - 0.2, 0, 1.58, H / 2 - 0.2, 0,
+    1.58, H / 2 - 0.2, 0, 1.18, winY + 0.18, 0,
   );
-  root.add(new Line(tapePath, detailMat));
 
-  const leftReel = buildReel(0.42, primaryMat, detailMat);
-  leftReel.position.set(-0.82, winY, 0);
-  root.add(leftReel);
-
-  const rightReel = buildReel(0.32, primaryMat, detailMat);
-  rightReel.position.set(0.82, winY, 0);
-  root.add(rightReel);
-
-  return { root, leftReel, rightReel };
+  return {
+    primary: new Float32Array(primary),
+    detail: new Float32Array(detail),
+    ghost: new Float32Array(ghost),
+    leftReel: buildReelSegments(0.42),
+    rightReel: buildReelSegments(0.32),
+    winY,
+  };
 }
 
 /**
- * Boots the lightweight, 30fps-capped Three.js floating wireframe VHS cassette
- * over sweeping diagonal analog oscillator traces, peripheral dust, and
- * chromatic 3D glitch bursts.
+ * Boots the zero-dependency, 30fps-capped 3D wireframe canvas background:
+ * floating spinning VHS cassette with asymmetric reels and chromatic 3D
+ * ghosting, sweeping diagonal analog oscillator traces, and peripheral dust.
  */
 export function mountBgScene(container: HTMLDivElement) {
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      depth: false,
-      stencil: false,
-      powerPreference: "low-power",
-    });
-  } catch {
-    return;
-  }
+  const canvas = document.createElement("canvas");
+  canvas.style.display = "block";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  const ctx = canvas.getContext("2d", { alpha: true });
+  if (!ctx) return;
+  container.appendChild(canvas);
 
-  renderer.setPixelRatio(1);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setClearColor(0x000000, 0);
-  renderer.domElement.style.display = "block";
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-  container.appendChild(renderer.domElement);
+  const CAM_Z = 8.8;
+  const FOV_TAN = Math.tan((42 * Math.PI) / 360);
 
-  const scene = new Scene();
-  const fog = new FogExp2(0x0d0d0d, 0.055);
-  scene.fog = fog;
-
-  const camera = new PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 45);
-  camera.position.set(0, 0, 8.8);
-
+  // Peripheral 3D dust particles biased away from the center text column.
   const PARTICLE_COUNT = 38;
   const particlePos = new Float32Array(PARTICLE_COUNT * 3);
   for (let i = 0; i < PARTICLE_COUNT; i++) {
@@ -241,23 +261,8 @@ export function mountBgScene(container: HTMLDivElement) {
     particlePos[i3 + 1] = (Math.random() - 0.5) * 9.5;
     particlePos[i3 + 2] = (Math.random() - 0.5) * 5 - 1.5;
   }
-  const particleGeo = new BufferGeometry();
-  particleGeo.setAttribute("position", new BufferAttribute(particlePos, 3));
-  const particleMat = new PointsMaterial({
-    color: 0x9a968b,
-    size: 0.04,
-    transparent: true,
-    opacity: 0.24,
-    sizeAttenuation: true,
-  });
-  const particles = new Points(particleGeo, particleMat);
-  scene.add(particles);
 
   // Sweeping diagonal analog oscillator traces behind the VHS cassette.
-  const ribbonGroup = new Group();
-  ribbonGroup.position.set(0.3, -0.15, -1.4);
-  ribbonGroup.rotation.set(0.18, -0.14, 0.32);
-
   const RIBBON_TRACES = 5;
   const RIBBON_PTS = 96;
   const xTable = new Float32Array(RIBBON_PTS);
@@ -265,87 +270,27 @@ export function mountBgScene(container: HTMLDivElement) {
     xTable[i] = (i / (RIBBON_PTS - 1) - 0.5) * 18.5;
   }
 
-  const ribbonAttrs: BufferAttribute[] = [];
-  const ribbonMats: LineBasicMaterial[] = [];
-  for (let l = 0; l < RIBBON_TRACES; l++) {
-    const arr = new Float32Array(RIBBON_PTS * 3);
-    const attr = new BufferAttribute(arr, 3);
-    const geo = new BufferGeometry();
-    geo.setAttribute("position", attr);
-    const mat = new LineBasicMaterial({
-      color: 0x9a968b,
-      transparent: true,
-      opacity: 0.3 - l * 0.045,
-    });
-    ribbonAttrs.push(attr);
-    ribbonMats.push(mat);
-    ribbonGroup.add(new Line(geo, mat));
-  }
-  scene.add(ribbonGroup);
+  const vhs = buildVhsGeometry();
 
-  const primaryMat = new LineBasicMaterial({
-    color: 0x9a968b,
-    transparent: true,
-    opacity: 0.34,
-  });
-  const detailMat = new LineBasicMaterial({
-    color: 0x9a968b,
-    transparent: true,
-    opacity: 0.18,
-  });
-  const ghostRedMat = new LineBasicMaterial({
-    color: 0xff4848,
-    transparent: true,
-    opacity: 0.28,
-  });
-  const ghostCyanMat = new LineBasicMaterial({
-    color: 0x38e5ff,
-    transparent: true,
-    opacity: 0.24,
-  });
-
-  const rig = new Group();
-  const vhs = buildVhsCassette(primaryMat, detailMat);
-  rig.add(vhs.root);
-
-  const ghostGeo = new BoxGeometry(3.76, 2.08, 0.52);
-  const ghostEdges = new EdgesGeometry(ghostGeo);
-  ghostGeo.dispose();
-  const ghostRed = new LineSegments(ghostEdges, ghostRedMat);
-  const ghostCyan = new LineSegments(ghostEdges, ghostCyanMat);
-  ghostRed.visible = false;
-  ghostCyan.visible = false;
-  vhs.root.add(ghostRed);
-  vhs.root.add(ghostCyan);
-
-  scene.add(rig);
-
+  let isDark = true;
   let channelIdx = 0;
-  const accentColor = new Color(DARK_ACCENTS[0]);
-  const currentColor = new Color(0x9a968b);
-  const targetColor = new Color(0x9a968b);
+  const currentColor: Rgb = [...DARK_BASE];
+  const targetColor: Rgb = [...DARK_BASE];
 
   const syncThemeAndColor = () => {
-    const isDark = document.documentElement.classList.contains("dark");
+    isDark = document.documentElement.classList.contains("dark");
     const accents = isDark ? DARK_ACCENTS : LIGHT_ACCENTS;
     const base = isDark ? DARK_BASE : LIGHT_BASE;
-    accentColor.setHex(accents[channelIdx % accents.length]);
-    targetColor.copy(base).lerp(accentColor, isDark ? 0.34 : 0.32);
-
-    fog.color.setHex(isDark ? 0x0d0d0d : 0xf5f5f4);
-    fog.density = isDark ? 0.055 : 0.052;
-
-    primaryMat.opacity = isDark ? 0.34 : 0.3;
-    detailMat.opacity = isDark ? 0.18 : 0.17;
-    particleMat.opacity = isDark ? 0.24 : 0.22;
-    ribbonMats.forEach((m, l) => {
-      m.opacity = (isDark ? 0.3 : 0.26) - l * 0.045;
-    });
-    ghostRedMat.color.setHex(isDark ? 0xff4848 : 0xdc2626);
-    ghostCyanMat.color.setHex(isDark ? 0x38e5ff : 0x0891b2);
+    const accent = accents[channelIdx % accents.length];
+    const mix = isDark ? 0.34 : 0.32;
+    targetColor[0] = base[0] + (accent[0] - base[0]) * mix;
+    targetColor[1] = base[1] + (accent[1] - base[1]) * mix;
+    targetColor[2] = base[2] + (accent[2] - base[2]) * mix;
   };
   syncThemeAndColor();
-  currentColor.copy(targetColor);
+  currentColor[0] = targetColor[0];
+  currentColor[1] = targetColor[1];
+  currentColor[2] = targetColor[2];
 
   new MutationObserver(syncThemeAndColor).observe(document.documentElement, {
     attributes: true,
@@ -393,22 +338,32 @@ export function mountBgScene(container: HTMLDivElement) {
   const randRoll = (Math.random() - 0.5) * 0.12;
   const spinPhase = (Math.random() - 0.5) * 0.45;
 
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let halfW = width * 0.5;
+  let halfH = height * 0.5;
+  let focal = halfH / FOV_TAN;
   let baseX = 2.85 * side;
   let baseY = 0.15;
   let baseScale = 1.02;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const applyResize = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-    if (w < 640) {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    halfW = width * 0.5;
+    halfH = height * 0.5;
+    focal = halfH / FOV_TAN;
+
+    if (width < 640) {
       baseX = side * (1.1 + randX * 0.35);
       baseY = 1.7 + randY * 0.45;
       baseScale = 0.62;
-    } else if (w < 1024) {
+    } else if (width < 1024) {
       baseX = side * (2.15 + randX * 0.4);
       baseY = 0.3 + randY * 0.85;
       baseScale = 0.84;
@@ -428,7 +383,100 @@ export function mountBgScene(container: HTMLDivElement) {
     { passive: true },
   );
 
-  const FRAME_INTERVAL = 33;
+  /** Projects and batches a Float32Array of 3D line segments into a single path. */
+  const strokeSegments = (
+    segs: Float32Array,
+    m: Mat3,
+    tx: number,
+    ty: number,
+    tz: number,
+    scale: number,
+    strokeStyle: string,
+    lineWidth: number,
+    offsetX = 0,
+    offsetY = 0,
+    offsetZ = 0,
+  ) => {
+    const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = m;
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 6) {
+      const ax = segs[i] + offsetX;
+      const ay = segs[i + 1] + offsetY;
+      const az = segs[i + 2] + offsetZ;
+      const bx = segs[i + 3] + offsetX;
+      const by = segs[i + 4] + offsetY;
+      const bz = segs[i + 5] + offsetZ;
+
+      const za = CAM_Z - ((m6 * ax + m7 * ay + m8 * az) * scale + tz);
+      const zb = CAM_Z - ((m6 * bx + m7 * by + m8 * bz) * scale + tz);
+      if (za <= 0.1 || zb <= 0.1) continue;
+
+      const xa = (m0 * ax + m1 * ay + m2 * az) * scale + tx;
+      const ya = (m3 * ax + m4 * ay + m5 * az) * scale + ty;
+      const xb = (m0 * bx + m1 * by + m2 * bz) * scale + tx;
+      const yb = (m3 * bx + m4 * by + m5 * bz) * scale + ty;
+
+      const fa = focal / za;
+      const fb = focal / zb;
+      ctx.moveTo(halfW + xa * fa, halfH - ya * fa);
+      ctx.lineTo(halfW + xb * fb, halfH - yb * fb);
+    }
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  };
+
+  /** Projects a spinning reel (local Z rotation before cassette orientation). */
+  const strokeReel = (
+    segs: Float32Array,
+    angle: number,
+    cx: number,
+    cy: number,
+    m: Mat3,
+    tx: number,
+    ty: number,
+    tz: number,
+    scale: number,
+    strokeStyle: string,
+    lineWidth: number,
+  ) => {
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = m;
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 6) {
+      const lx0 = segs[i];
+      const ly0 = segs[i + 1];
+      const lz0 = segs[i + 2];
+      const lx1 = segs[i + 3];
+      const ly1 = segs[i + 4];
+      const lz1 = segs[i + 5];
+
+      const ax = lx0 * ca - ly0 * sa + cx;
+      const ay = lx0 * sa + ly0 * ca + cy;
+      const bx = lx1 * ca - ly1 * sa + cx;
+      const by = lx1 * sa + ly1 * ca + cy;
+
+      const za = CAM_Z - ((m6 * ax + m7 * ay + m8 * lz0) * scale + tz);
+      const zb = CAM_Z - ((m6 * bx + m7 * by + m8 * lz1) * scale + tz);
+      if (za <= 0.1 || zb <= 0.1) continue;
+
+      const xa = (m0 * ax + m1 * ay + m2 * lz0) * scale + tx;
+      const ya = (m3 * ax + m4 * ay + m5 * lz0) * scale + ty;
+      const xb = (m0 * bx + m1 * by + m2 * lz1) * scale + tx;
+      const yb = (m3 * bx + m4 * by + m5 * lz1) * scale + ty;
+
+      const fa = focal / za;
+      const fb = focal / zb;
+      ctx.moveTo(halfW + xa * fa, halfH - ya * fa);
+      ctx.lineTo(halfW + xb * fb, halfH - yb * fb);
+    }
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  };
+
+  const FRAME_INTERVAL = 33; // 30fps cap
   let lastRender = 0;
   let rafId = 0;
   const startTime = performance.now();
@@ -442,13 +490,12 @@ export function mountBgScene(container: HTMLDivElement) {
 
     const t = (now - startTime) * 0.001;
 
-    currentColor.lerp(targetColor, 0.1);
-    primaryMat.color.copy(currentColor);
-    detailMat.color.copy(currentColor);
-    particleMat.color.copy(currentColor);
-    for (let l = 0; l < ribbonMats.length; l++) {
-      ribbonMats[l].color.copy(currentColor);
-    }
+    currentColor[0] += (targetColor[0] - currentColor[0]) * 0.1;
+    currentColor[1] += (targetColor[1] - currentColor[1]) * 0.1;
+    currentColor[2] += (targetColor[2] - currentColor[2]) * 0.1;
+    const cr = Math.round(currentColor[0]);
+    const cg = Math.round(currentColor[1]);
+    const cb = Math.round(currentColor[2]);
 
     mouseX += (targetMouseX - mouseX) * 0.06;
     mouseY += (targetMouseY - mouseY) * 0.06;
@@ -471,76 +518,156 @@ export function mountBgScene(container: HTMLDivElement) {
       }
     }
 
-    const floatX = Math.sin(t * 0.31) * 0.34;
-    const floatY = Math.cos(t * 0.42) * 0.28;
-    const glitchShiftX = glitch > 0.2 ? (Math.random() - 0.5) * glitch * 0.24 : 0;
-    const glitchShiftY = glitch > 0.4 ? (Math.random() - 0.5) * glitch * 0.12 : 0;
+    ctx.clearRect(0, 0, width, height);
 
-    rig.position.set(
-      baseX + floatX + mouseX * 0.35 + glitchShiftX,
-      baseY + floatY + mouseY * 0.25 + glitchShiftY,
-      -0.6,
-    );
-    rig.scale.setScalar(baseScale * (1 + zapPulse));
+    const fogDensity = isDark ? 0.055 : 0.052;
 
-    vhs.root.rotation.y =
-      t * 0.26 * side - 0.48 * side + spinPhase + mouseX * 0.28 + glitch * 0.12 * burstDir;
-    vhs.root.rotation.x = 0.22 + Math.sin(t * 0.21) * 0.2 - mouseY * 0.18;
-    vhs.root.rotation.z = -0.14 * side + randRoll + Math.cos(t * 0.17) * 0.09;
-
-    const reelSpeed = glitch > 0.3 ? (Math.random() < 0.5 ? -3.5 : 5.2) * glitch : 0.72;
-    reelAngle += dt * reelSpeed;
-    vhs.leftReel.rotation.z = -reelAngle;
-    vhs.rightReel.rotation.z = -reelAngle * 1.28;
-
-    const showGhost = glitch > 0.28;
-    ghostRed.visible = showGhost;
-    ghostCyan.visible = showGhost;
-    if (showGhost) {
-      const gx = (0.08 + Math.random() * 0.18) * glitch * burstDir;
-      const gy = (Math.random() - 0.5) * 0.08 * glitch;
-      ghostRed.position.set(-gx, gy, 0.03);
-      ghostCyan.position.set(gx, -gy, -0.03);
-      ghostRedMat.opacity = 0.16 + glitch * 0.24;
-      ghostCyanMat.opacity = 0.14 + glitch * 0.22;
+    // 1. Faint peripheral 3D dust particles.
+    const pCos = Math.cos(t * 0.014);
+    const pSin = Math.sin(t * 0.014);
+    const pBaseAlpha = isDark ? 0.24 : 0.22;
+    const pOffX = mouseX * 0.22;
+    const pOffY = mouseY * 0.16;
+    ctx.fillStyle = `rgba(${cr},${cg},${cb},${(pBaseAlpha * 0.72).toFixed(3)})`;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const i3 = i * 3;
+      const px0 = particlePos[i3];
+      const py0 = particlePos[i3 + 1];
+      const pz0 = particlePos[i3 + 2];
+      const wx = px0 * pCos + pz0 * pSin + pOffX;
+      const wy = py0 + pOffY;
+      const wz = -px0 * pSin + pz0 * pCos;
+      const dz = CAM_Z - wz;
+      if (dz <= 0.1) continue;
+      const f = focal / dz;
+      const size = Math.max(1, 0.04 * f);
+      ctx.fillRect(halfW + wx * f - size * 0.5, halfH - wy * f - size * 0.5, size, size);
     }
 
+    // 2. Sweeping diagonal analog oscillator traces behind the VHS cassette.
+    const rm = eulerXYZ(0.18 - mouseY * 0.14, -0.14 + mouseX * 0.18, 0.32);
+    const [rm0, rm1, rm2, rm3, rm4, rm5, rm6, rm7, rm8] = rm;
+    const ribbonFog = Math.exp(-Math.pow(fogDensity * (CAM_Z + 1.4), 2));
+    const ribbonTopAlpha = isDark ? 0.3 : 0.26;
+    ctx.lineWidth = 1;
+
     for (let l = 0; l < RIBBON_TRACES; l++) {
-      const attr = ribbonAttrs[l];
-      const arr = attr.array as Float32Array;
       const offset = (l - 2) * 0.26;
       const phase = t * (0.48 + l * 0.04) - l * 0.32;
       const zBase = -l * 0.24;
+      const alpha = Math.max(0.03, (ribbonTopAlpha - l * 0.045) * ribbonFog);
 
+      ctx.beginPath();
+      let started = false;
       for (let i = 0; i < RIBBON_PTS; i++) {
         const x = xTable[i];
         const y =
           Math.sin(x * 0.38 + phase) * 0.75 +
           Math.sin(x * 0.85 - phase * 0.6 + l) * 0.28 +
           Math.cos(x * 0.19 + phase * 0.3) * 0.42 +
-          offset;
-        const z = Math.cos(x * 0.32 + phase * 0.5) * 0.85 + zBase;
-        const spike =
-          glitch > 0 && Math.random() < 0.18 + glitch * 0.25
+          offset +
+          (glitch > 0 && Math.random() < 0.18 + glitch * 0.25
             ? (Math.random() - 0.5) * glitch * 0.55
-            : 0;
+            : 0);
+        const z = Math.cos(x * 0.32 + phase * 0.5) * 0.85 + zBase;
 
-        const i3 = i * 3;
-        arr[i3] = x;
-        arr[i3 + 1] = y + spike;
-        arr[i3 + 2] = z;
+        const dz = CAM_Z - (rm6 * x + rm7 * y + rm8 * z - 1.4);
+        if (dz <= 0.1) {
+          started = false;
+          continue;
+        }
+        const f = focal / dz;
+        const sx = halfW + (rm0 * x + rm1 * y + rm2 * z + 0.3) * f;
+        const sy = halfH - (rm3 * x + rm4 * y + rm5 * z - 0.15) * f;
+        if (!started) {
+          ctx.moveTo(sx, sy);
+          started = true;
+        } else {
+          ctx.lineTo(sx, sy);
+        }
       }
-      attr.needsUpdate = true;
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+      ctx.stroke();
     }
 
-    ribbonGroup.rotation.y = -0.14 + mouseX * 0.18;
-    ribbonGroup.rotation.x = 0.18 - mouseY * 0.14;
+    // 3. Floating wireframe VHS cassette + spinning asymmetric reels.
+    const floatX = Math.sin(t * 0.31) * 0.34;
+    const floatY = Math.cos(t * 0.42) * 0.28;
+    const glitchShiftX = glitch > 0.2 ? (Math.random() - 0.5) * glitch * 0.24 : 0;
+    const glitchShiftY = glitch > 0.4 ? (Math.random() - 0.5) * glitch * 0.12 : 0;
 
-    particles.rotation.y = t * 0.014;
-    particles.position.x = mouseX * 0.22;
-    particles.position.y = mouseY * 0.16;
+    const tx = baseX + floatX + mouseX * 0.35 + glitchShiftX;
+    const ty = baseY + floatY + mouseY * 0.25 + glitchShiftY;
+    const tz = -0.6;
+    const scale = baseScale * (1 + zapPulse);
 
-    renderer.render(scene, camera);
+    const rotX = 0.22 + Math.sin(t * 0.21) * 0.2 - mouseY * 0.18;
+    const rotY = t * 0.26 * side - 0.48 * side + spinPhase + mouseX * 0.28 + glitch * 0.12 * burstDir;
+    const rotZ = -0.14 * side + randRoll + Math.cos(t * 0.17) * 0.09;
+    const vm = eulerXYZ(rotX, rotY, rotZ);
+
+    const reelSpeed = glitch > 0.3 ? (Math.random() < 0.5 ? -3.5 : 5.2) * glitch : 0.72;
+    reelAngle += dt * reelSpeed;
+
+    const vhsFog = Math.exp(-Math.pow(fogDensity * (CAM_Z - tz), 2));
+    const primaryStroke = `rgba(${cr},${cg},${cb},${((isDark ? 0.34 : 0.3) * vhsFog).toFixed(3)})`;
+    const detailStroke = `rgba(${cr},${cg},${cb},${((isDark ? 0.18 : 0.17) * vhsFog).toFixed(3)})`;
+
+    strokeSegments(vhs.detail, vm, tx, ty, tz, scale, detailStroke, 0.9);
+    strokeReel(vhs.leftReel.detail, -reelAngle, -0.82, vhs.winY, vm, tx, ty, tz, scale, detailStroke, 0.9);
+    strokeReel(
+      vhs.rightReel.detail,
+      -reelAngle * 1.28,
+      0.82,
+      vhs.winY,
+      vm,
+      tx,
+      ty,
+      tz,
+      scale,
+      detailStroke,
+      0.9,
+    );
+
+    strokeSegments(vhs.primary, vm, tx, ty, tz, scale, primaryStroke, 1.05);
+    strokeReel(
+      vhs.leftReel.primary,
+      -reelAngle,
+      -0.82,
+      vhs.winY,
+      vm,
+      tx,
+      ty,
+      tz,
+      scale,
+      primaryStroke,
+      1.05,
+    );
+    strokeReel(
+      vhs.rightReel.primary,
+      -reelAngle * 1.28,
+      0.82,
+      vhs.winY,
+      vm,
+      tx,
+      ty,
+      tz,
+      scale,
+      primaryStroke,
+      1.05,
+    );
+
+    // 4. Chromatic red/cyan 3D ghosting boxes during TV bursts.
+    if (glitch > 0.28) {
+      const gx = (0.08 + Math.random() * 0.18) * glitch * burstDir;
+      const gy = (Math.random() - 0.5) * 0.08 * glitch;
+      const redAlpha = (0.16 + glitch * 0.24) * vhsFog;
+      const cyanAlpha = (0.14 + glitch * 0.22) * vhsFog;
+      const redColor = isDark ? `rgba(255,72,72,${redAlpha.toFixed(3)})` : `rgba(220,38,38,${redAlpha.toFixed(3)})`;
+      const cyanColor = isDark ? `rgba(56,229,255,${cyanAlpha.toFixed(3)})` : `rgba(8,145,178,${cyanAlpha.toFixed(3)})`;
+      strokeSegments(vhs.ghost, vm, tx, ty, tz, scale, redColor, 1, -gx, gy, 0.03);
+      strokeSegments(vhs.ghost, vm, tx, ty, tz, scale, cyanColor, 1, gx, -gy, -0.03);
+    }
   };
 
   const start = () => {

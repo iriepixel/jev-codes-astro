@@ -131,7 +131,15 @@
     }
   };
 
-  if (desktopMql.matches) startOsdTimers();
+  const scheduleIdle = (fn: () => void, timeout = 250) => {
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(fn, { timeout });
+    } else {
+      setTimeout(fn, 80);
+    }
+  };
+
+  if (desktopMql.matches) scheduleIdle(startOsdTimers, 300);
   desktopMql.addEventListener("change", (e) => {
     if (e.matches) startOsdTimers();
     else {
@@ -147,8 +155,8 @@
   if (canvas && !reducedMotion) {
     const ctx = canvas.getContext("2d", { alpha: true });
     if (ctx) {
-      const W = 360;
-      const H = 202;
+      const W = 240;
+      const H = 135;
       canvas.width = W;
       canvas.height = H;
 
@@ -188,15 +196,7 @@
       const getFrames = (isDark: boolean): ThemeCache => {
         const key = isDark ? "dark" : "light";
         if (!cache[key]) {
-          cache[key] = {
-            base: [
-              bakeNoiseFrame(isDark, false),
-              bakeNoiseFrame(isDark, false),
-              bakeNoiseFrame(isDark, false),
-              bakeNoiseFrame(isDark, false),
-            ],
-            dense: [bakeNoiseFrame(isDark, true), bakeNoiseFrame(isDark, true)],
-          };
+          cache[key] = { base: [], dense: [] };
         }
         return cache[key]!;
       };
@@ -248,10 +248,17 @@
         const frames = getFrames(isDark);
         const activeBurst = now < burstUntil ? burstStrength : 0;
 
+        // Lazily bake at most 1 offscreen noise frame per tick to avoid long tasks.
+        if (frames.base.length < 4) {
+          frames.base.push(bakeNoiseFrame(isDark, false));
+        } else if (activeBurst >= 1 && frames.dense.length < 2) {
+          frames.dense.push(bakeNoiseFrame(isDark, true));
+        }
+
         ctx.clearRect(0, 0, W, H);
 
         // 1. Pre-baked RF snow blit with random flip (4 frames x 4 flips = 16 unique frames).
-        const baseFrame = frames.base[frameStep & 3];
+        const baseFrame = frames.base[frameStep % frames.base.length];
         const flipX = (frameStep & 4) !== 0 ? -1 : 1;
         const flipY = Math.random() < 0.5 ? -1 : 1;
         ctx.save();
@@ -297,8 +304,8 @@
         }
 
         // 4. Live horizontal VHS tracking-error static band clipped from pre-baked dense noise.
-        if (activeBurst >= 1) {
-          const denseFrame = frames.dense[frameStep & 1];
+        if (activeBurst >= 1 && frames.dense.length > 0) {
+          const denseFrame = frames.dense[frameStep % frames.dense.length];
           const bandH = activeBurst === 1 ? Math.max(3, Math.floor(tearBandH * 0.45)) : tearBandH;
           const srcY = Math.floor(Math.random() * (H - bandH));
           ctx.globalAlpha = activeBurst >= 2 ? 0.92 : 0.52;
@@ -323,7 +330,7 @@
         else start();
       });
 
-      start();
+      scheduleIdle(start, 250);
     }
   }
 </script>

@@ -98,8 +98,32 @@
         let channelsReady = false;
         let basePixels: Uint8ClampedArray | null = null;
 
+        const isLittleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
         const rebuildChannels = (hueDeg: number) => {
           if (!basePixels) return;
+          const rImg = rCtx.createImageData(SIZE, SIZE);
+          const gImg = gCtx.createImageData(SIZE, SIZE);
+          const bImg = bCtx.createImageData(SIZE, SIZE);
+
+          if (hueDeg === 0 && isLittleEndian) {
+            const src32 = new Uint32Array(basePixels.buffer, basePixels.byteOffset, SIZE * SIZE);
+            const r32 = new Uint32Array(rImg.data.buffer);
+            const g32 = new Uint32Array(gImg.data.buffer);
+            const b32 = new Uint32Array(bImg.data.buffer);
+            for (let i = 0; i < src32.length; i++) {
+              const px = src32[i];
+              r32[i] = px & 0xff0000ff;
+              g32[i] = px & 0xff00ff00;
+              b32[i] = px & 0xffff0000;
+            }
+            rCtx.putImageData(rImg, 0, 0);
+            gCtx.putImageData(gImg, 0, 0);
+            bCtx.putImageData(bImg, 0, 0);
+            channelsReady = true;
+            return;
+          }
+
           const rad = (hueDeg * Math.PI) / 180;
           const cos = Math.cos(rad);
           const sin = Math.sin(rad);
@@ -116,10 +140,6 @@
 
           const len = basePixels.length;
           const fullImg = srcCtx.createImageData(SIZE, SIZE);
-          const rImg = rCtx.createImageData(SIZE, SIZE);
-          const gImg = gCtx.createImageData(SIZE, SIZE);
-          const bImg = bCtx.createImageData(SIZE, SIZE);
-
           const fullD = fullImg.data;
           const rD = rImg.data;
           const gD = gImg.data;
@@ -353,10 +373,18 @@
           if (!rafId) rafId = requestAnimationFrame(render);
         };
 
+        const scheduleInit = () => {
+          if ("requestIdleCallback" in window) {
+            window.requestIdleCallback(initFromImage, { timeout: 300 });
+          } else {
+            setTimeout(initFromImage, 80);
+          }
+        };
+
         if (baseImg.complete && baseImg.naturalWidth > 0) {
-          initFromImage();
+          scheduleInit();
         } else {
-          baseImg.addEventListener("load", initFromImage, { once: true });
+          baseImg.addEventListener("load", scheduleInit, { once: true });
         }
 
         if (window.matchMedia("(hover: hover)").matches) {

@@ -1,12 +1,13 @@
 ---
 /**
- * Lazy-loaded Three.js 3D background tailored to the CRT/VHS aesthetic:
+ * Lightweight zero-dependency 3D wireframe canvas background tailored to the
+ * CRT/VHS aesthetic:
  * - Floating, slowly spinning wireframe VHS cassette with asymmetric spinning
  *   internal tape reels and chromatic 3D ghosting during TV bursts
- * - Faint peripheral 3D phosphor dust particles
+ * - Sweeping diagonal analog oscillator traces & peripheral 3D dust particles
  *
- * Tree-shaken via `src/lib/bg-scene.ts`, dynamically imported, capped at 30fps
- * and DPR 1, and disabled under reduced motion & print.
+ * Dynamically imported after first paint via `src/lib/bg-scene.ts`, capped at
+ * 30fps, and disabled under reduced motion & print.
  */
 ---
 
@@ -22,10 +23,15 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (container && !reducedMotion) {
-    // Load asynchronously right away so it doesn't block first paint yet is
-    // ready as the CRT power-on curtain opens.
-    void import("@/lib/bg-scene").then(({ mountBgScene }) => {
-      mountBgScene(container);
-    });
+    const boot = () => {
+      void import("@/lib/bg-scene").then(({ mountBgScene }) => {
+        mountBgScene(container);
+      });
+    };
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(boot, { timeout: 250 });
+    } else {
+      setTimeout(boot, 60);
+    }
   }
 </script>

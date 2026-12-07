@@ -617,10 +617,12 @@ main {
   background:
     linear-gradient(
       to bottom,
-      transparent calc(50% - 2px),
+      transparent calc(50% - 14px),
+      rgb(255 255 255 / 0.35) calc(50% - 3px),
       rgb(255 255 255 / 0.96) calc(50% - 1px),
       rgb(255 255 255 / 0.96) calc(50% + 1px),
-      transparent calc(50% + 2px)
+      rgb(255 255 255 / 0.35) calc(50% + 3px),
+      transparent calc(50% + 14px)
     )
     center / 0% 100% no-repeat;
 }
@@ -648,12 +650,12 @@ main {
 @media (prefers-reduced-motion: no-preference) {
   .crt-on {
     display: block;
-    animation: crt-on-line 1.05s ease-out both;
+    animation: crt-on-line 0.45s ease-out both;
   }
 
   .crt-on::before,
   .crt-on::after {
-    animation: crt-on-open 0.65s cubic-bezier(0.2, 0.75, 0.2, 1) 0.28s both;
+    animation: crt-on-open 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
   }
 
   html[data-tv-burst="micro"] .crt-scanlines {
@@ -740,12 +742,10 @@ html[data-tv-clean] main {
   24% {
     background-size: 100% 100%;
     opacity: 1;
-    filter: drop-shadow(0 0 18px rgb(255 255 255 / 0.9));
   }
   58% {
     background-size: 100% 100%;
-    opacity: 1;
-    filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.5));
+    opacity: 0.9;
   }
   100% {
     background-size: 100% 100%;

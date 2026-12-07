@@ -52,6 +52,14 @@ const navItem = `${focusRing} -m-2 inline-flex items-center justify-center p-2 t
 
 const email = requestEmail(Astro.request);
 const origin = requestOrigin(Astro.request);
+
+// Cache per-host SSR HTML on Netlify's edge & durable CDN (auto-invalidated on
+// each atomic deploy) so TTFB drops from ~290ms to edge-cache latency.
+Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+Astro.response.headers.set(
+  "Netlify-CDN-Cache-Control",
+  "public, durable, s-maxage=3600, stale-while-revalidate=86400",
+);
 ---
 
 <Layout email={email} origin={origin} preloadPortrait>
