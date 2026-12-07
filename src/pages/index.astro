@@ -127,7 +127,9 @@ const origin = requestOrigin(Astro.request);
               aria-label={name}
               class={`${focusRing} stack-item relative flex size-[34px] items-center justify-center text-foreground`}
             >
-              <Icon size={size} color={color} aria-label={name} role="img" />
+              <span data-glitch-icon class="inline-flex size-full items-center justify-center">
+                <Icon size={size} color={color} aria-label={name} role="img" />
+              </span>
               <span
                 aria-hidden="true"
                 class="stack-tip pointer-events-none absolute left-1/2 top-full z-10 mt-3 -translate-x-1/2"
