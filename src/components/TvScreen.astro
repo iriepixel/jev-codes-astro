@@ -20,7 +20,9 @@
 <div aria-hidden="true" data-tv-osd class="tv-osd">
   <span data-tv-osd-primary class="tv-osd-line">AV1</span>
   <span data-tv-osd-time class="tv-osd-sub">PLAY ▶ · PAL</span>
-  <span data-tv-osd-geo class="tv-osd-geo">BRIGHTON · 50.82253°N 0.13716°W</span>
+  <span class="tv-osd-geo">
+    BRIGHTON · <span data-tv-osd-coords class="tv-osd-coords" data-glitch="50.8225°N 0.1372°W">50.8225°N 0.1372°W</span>
+  </span>
 </div>
 
 <script>
@@ -31,16 +33,16 @@
   const osd = document.querySelector<HTMLDivElement>("[data-tv-osd]");
   const osdPrimary = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-primary]");
   const osdTime = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-time]");
-  const osdGeo = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-geo]");
+  const osdCoords = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-coords]");
 
   if (!reducedMotion) {
     startSignalClock();
   }
 
-  // Persistent desktop CRT OSD: live Brighton clock + continuously
-  // recalculating Brighton coordinates, flashing `CH 01..06` on channel zap.
-  const BRIGHTON_LAT = 50.82253;
-  const BRIGHTON_LNG = 0.13716;
+  // Persistent desktop CRT OSD: live Brighton clock + signal-corrupted
+  // coordinates that stay hard to read, flashing `CH 01..06` on channel zap.
+  const BASE_COORDS = "50.8225°N 0.1372°W";
+  const GLITCH_GLYPHS = "▓▒░█╳╱─#?0123456789";
   const timeFmt = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/London",
     hour: "2-digit",
@@ -60,7 +62,6 @@
   let channelOverrideUntil = 0;
   let channelLabel = "AV1";
   let osdBurstUntil = 0;
-  let driftPhase = 0;
 
   const updateOsdClock = () => {
     if (!osdTime || !osdPrimary) return;
@@ -74,17 +75,23 @@
     }
   };
 
-  const updateOsdGeo = () => {
-    if (!osdGeo) return;
-    const now = performance.now();
-    driftPhase += 0.27;
-    const bursting = now < osdBurstUntil;
-    const spread = bursting ? 0.0045 : 0.00038;
-    const lat =
-      BRIGHTON_LAT + Math.sin(driftPhase) * spread * 0.6 + (Math.random() - 0.5) * spread;
-    const lng =
-      BRIGHTON_LNG + Math.cos(driftPhase * 0.8) * spread * 0.6 + (Math.random() - 0.5) * spread;
-    osdGeo.textContent = `BRIGHTON · ${lat.toFixed(5)}°N ${lng.toFixed(5)}°W`;
+  const updateOsdCoords = () => {
+    if (!osdCoords) return;
+    const bursting = performance.now() < osdBurstUntil;
+    const corruptRate = bursting ? 0.78 : 0.56;
+    let out = "";
+    for (let i = 0; i < BASE_COORDS.length; i++) {
+      const ch = BASE_COORDS[i];
+      if (ch === " " || ch === "°" || ch === ".") {
+        out += bursting && Math.random() < 0.25 ? "░" : ch;
+      } else if (Math.random() < corruptRate) {
+        out += GLITCH_GLYPHS[Math.floor(Math.random() * GLITCH_GLYPHS.length)];
+      } else {
+        out += ch;
+      }
+    }
+    osdCoords.textContent = out;
+    osdCoords.dataset.glitch = out;
   };
 
   const desktopMql = window.matchMedia("(min-width: 768px)");
@@ -104,12 +111,12 @@
       }, 1000);
     }
     if (!reducedMotion && !geoTimer) {
-      updateOsdGeo();
+      updateOsdCoords();
       geoTimer = setInterval(() => {
         if (!document.hidden && !document.documentElement.hasAttribute("data-tv-clean")) {
-          updateOsdGeo();
+          updateOsdCoords();
         }
-      }, 220);
+      }, 145);
     }
   };
 

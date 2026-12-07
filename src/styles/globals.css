@@ -457,9 +457,92 @@ main {
 
 .tv-osd-geo {
   font-size: 0.625rem;
-  opacity: 0.66;
+  opacity: 0.68;
   line-height: 1.2;
   letter-spacing: 0.1em;
+}
+
+/* Signal-degraded coordinates: soft phosphor smear + sliced chromatic jitter
+   so the exact lat/lng stays intentionally unreadable. */
+.tv-osd-coords {
+  position: relative;
+  display: inline-block;
+  filter: blur(0.45px);
+  opacity: 0.88;
+}
+
+.tv-osd-coords::before,
+.tv-osd-coords::after {
+  content: attr(data-glitch);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tv-osd-coords::before {
+  color: rgb(var(--chroma-a));
+  opacity: 0.55;
+  transform: translate(-1.5px, 0);
+}
+
+.tv-osd-coords::after {
+  color: rgb(var(--chroma-b));
+  opacity: 0.5;
+  transform: translate(1.5px, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-osd-coords {
+    animation: osd-coords-jitter 0.36s steps(2, end) infinite;
+  }
+
+  .tv-osd-coords::before {
+    animation: osd-coords-slice-a 0.28s steps(1, end) infinite;
+  }
+
+  .tv-osd-coords::after {
+    animation: osd-coords-slice-b 0.31s steps(1, end) infinite;
+  }
+}
+
+@keyframes osd-coords-jitter {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(1px) skewX(-6deg);
+  }
+}
+
+@keyframes osd-coords-slice-a {
+  0% {
+    clip-path: inset(0 0 52% 0);
+    transform: translate(-2.5px, 0);
+  }
+  50% {
+    clip-path: inset(48% 0 0 0);
+    transform: translate(2px, 0);
+  }
+  100% {
+    clip-path: inset(15% 0 30% 0);
+    transform: translate(-1.5px, 0);
+  }
+}
+
+@keyframes osd-coords-slice-b {
+  0% {
+    clip-path: inset(46% 0 0 0);
+    transform: translate(2.5px, 0);
+  }
+  50% {
+    clip-path: inset(0 0 54% 0);
+    transform: translate(-2px, 0);
+  }
+  100% {
+    clip-path: inset(25% 0 20% 0);
+    transform: translate(1.5px, 0);
+  }
 }
 
 /* Upgraded CRT power-on: bright horizontal beam snaps open with phosphor bloom. */
