@@ -19,6 +19,7 @@ const { email, class: className = "" } = Astro.props;
   <a
     href={`mailto:${email}`}
     data-copy-email={email}
+    data-glitch-icon
     class={className}
     aria-label={`Email ${email}`}
     title={email}

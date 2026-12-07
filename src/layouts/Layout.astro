@@ -116,6 +116,10 @@ const personJsonLd = {
     <slot />
     <Shortcuts email={email} />
     <ConsoleHello email={email} />
+    <script>
+      import { initHoverGlitch } from "@/lib/hover-glitch";
+      initHoverGlitch();
+    </script>
     {
       !noindex && (
         <script type="application/ld+json" is:inline set:html={JSON.stringify(personJsonLd)} />

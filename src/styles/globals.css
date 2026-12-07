@@ -301,6 +301,71 @@
   }
 }
 
+/* Randomized link & icon hover glitches (`src/lib/hover-glitch.ts`). */
+.link-glitch {
+  position: relative;
+  display: inline-block;
+}
+
+.link-glitch.is-glitching {
+  animation: link-glitch-snap 0.22s steps(2, end) both;
+}
+
+.link-glitch.is-glitching::before,
+.link-glitch.is-glitching::after {
+  content: attr(data-glitch);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.link-glitch.is-glitching::before {
+  color: rgb(var(--chroma-a));
+  opacity: 0.78;
+  transform: translate(calc(var(--lg-dir, 1) * var(--lg-shift, 2.5px) * -1), -0.5px);
+  clip-path: inset(0 0 48% 0);
+}
+
+.link-glitch.is-glitching::after {
+  color: rgb(var(--chroma-b));
+  opacity: 0.72;
+  transform: translate(calc(var(--lg-dir, 1) * var(--lg-shift, 2.5px)), 0.5px);
+  clip-path: inset(48% 0 0 0);
+}
+
+.is-icon-glitching {
+  animation: icon-glitch-snap 0.2s steps(2, end) both;
+}
+
+@keyframes link-glitch-snap {
+  0% {
+    transform: translateX(calc(var(--lg-dir, 1) * -2px)) skewX(var(--lg-skew, -4deg));
+  }
+  50% {
+    transform: translateX(calc(var(--lg-dir, 1) * 2px)) skewX(calc(var(--lg-skew, -4deg) * -0.5));
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes icon-glitch-snap {
+  0% {
+    transform: translate(calc(var(--lg-dir, 1) * -1.5px), 0.5px);
+    filter: drop-shadow(calc(var(--lg-dir, 1) * var(--lg-shift, 2px) * -1) 0 0 rgb(var(--chroma-a) / 0.85))
+      drop-shadow(calc(var(--lg-dir, 1) * var(--lg-shift, 2px)) 0 0 rgb(var(--chroma-b) / 0.8));
+  }
+  50% {
+    transform: translate(calc(var(--lg-dir, 1) * 1.5px), -0.5px);
+    filter: drop-shadow(calc(var(--lg-dir, 1) * var(--lg-shift, 2px)) 0 0 rgb(var(--chroma-a) / 0.7))
+      drop-shadow(calc(var(--lg-dir, 1) * var(--lg-shift, 2px) * -1) 0 0 rgb(var(--chroma-b) / 0.7));
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tip-in {
     animation: none;

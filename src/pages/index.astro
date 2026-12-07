@@ -65,6 +65,7 @@ const origin = requestOrigin(Astro.request);
       {
         social.map(({ name, href, icon }) => (
           <a
+            data-glitch-icon
             class={navItem}
             href={href}
             aria-label={name}
@@ -154,7 +155,7 @@ const origin = requestOrigin(Astro.request);
                 rel="noopener noreferrer"
               >
                 <span class="inline-flex items-center gap-1">
-                  {name}
+                  <span data-glitch-text class="link-glitch">{name}</span>
                   <LucideIcon
                     name="arrow-up-right"
                     size={14}
