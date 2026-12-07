@@ -19,7 +19,8 @@
 
 <div aria-hidden="true" data-tv-osd class="tv-osd">
   <span data-tv-osd-primary class="tv-osd-line">AV1</span>
-  <span data-tv-osd-secondary class="tv-osd-sub">PLAY ▶ · PAL</span>
+  <span data-tv-osd-time class="tv-osd-sub">PLAY ▶ · PAL</span>
+  <span data-tv-osd-geo class="tv-osd-geo">BRIGHTON · 50.82253°N 0.13716°W</span>
 </div>
 
 <script>
@@ -29,40 +30,112 @@
   const canvas = document.querySelector<HTMLCanvasElement>("[data-tv-snow]");
   const osd = document.querySelector<HTMLDivElement>("[data-tv-osd]");
   const osdPrimary = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-primary]");
-  const osdSecondary = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-secondary]");
+  const osdTime = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-time]");
+  const osdGeo = osd?.querySelector<HTMLSpanElement>("[data-tv-osd-geo]");
 
   if (!reducedMotion) {
     startSignalClock();
   }
 
-  let osdHideTimer: ReturnType<typeof setTimeout> | undefined;
-  const showOsd = (primary: string, secondary: string, holdMs: number) => {
-    if (!osd || !osdPrimary || !osdSecondary || reducedMotion) return;
-    osdPrimary.textContent = primary;
-    osdSecondary.textContent = secondary;
-    osd.classList.add("is-visible");
-    clearTimeout(osdHideTimer);
-    osdHideTimer = setTimeout(() => {
-      osd.classList.remove("is-visible");
-    }, holdMs);
-  };
+  // Persistent desktop CRT OSD: live Brighton clock + continuously
+  // recalculating Brighton coordinates, flashing `CH 01..06` on channel zap.
+  const BRIGHTON_LAT = 50.82253;
+  const BRIGHTON_LNG = 0.13716;
+  const timeFmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  });
 
-  const brightonTime = () => {
+  const formatBrightonTime = () => {
     try {
-      return new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/London",
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZoneName: "short",
-      }).format(new Date());
+      return timeFmt.format(new Date());
     } catch {
       return "PAL";
     }
   };
 
-  if (!reducedMotion) {
-    setTimeout(() => showOsd("AV1", `PLAY ▶ · ${brightonTime()}`, 2800), 480);
-  }
+  let channelOverrideUntil = 0;
+  let channelLabel = "AV1";
+  let osdBurstUntil = 0;
+  let driftPhase = 0;
+
+  const updateOsdClock = () => {
+    if (!osdTime || !osdPrimary) return;
+    const now = performance.now();
+    if (now >= channelOverrideUntil) {
+      osdPrimary.textContent = "AV1";
+      osdTime.textContent = `PLAY ▶ · ${formatBrightonTime()}`;
+    } else {
+      osdPrimary.textContent = channelLabel;
+      osdTime.textContent = "FINE TUNE · PAL";
+    }
+  };
+
+  const updateOsdGeo = () => {
+    if (!osdGeo) return;
+    const now = performance.now();
+    driftPhase += 0.27;
+    const bursting = now < osdBurstUntil;
+    const spread = bursting ? 0.0045 : 0.00038;
+    const lat =
+      BRIGHTON_LAT + Math.sin(driftPhase) * spread * 0.6 + (Math.random() - 0.5) * spread;
+    const lng =
+      BRIGHTON_LNG + Math.cos(driftPhase * 0.8) * spread * 0.6 + (Math.random() - 0.5) * spread;
+    osdGeo.textContent = `BRIGHTON · ${lat.toFixed(5)}°N ${lng.toFixed(5)}°W`;
+  };
+
+  const desktopMql = window.matchMedia("(min-width: 768px)");
+  let clockTimer: ReturnType<typeof setInterval> | undefined;
+  let geoTimer: ReturnType<typeof setInterval> | undefined;
+  let channelResetTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const startOsdTimers = () => {
+    if (!osd || !desktopMql.matches) return;
+    osd.classList.add("is-visible");
+    if (!clockTimer) {
+      updateOsdClock();
+      clockTimer = setInterval(() => {
+        if (!document.hidden && !document.documentElement.hasAttribute("data-tv-clean")) {
+          updateOsdClock();
+        }
+      }, 1000);
+    }
+    if (!reducedMotion && !geoTimer) {
+      updateOsdGeo();
+      geoTimer = setInterval(() => {
+        if (!document.hidden && !document.documentElement.hasAttribute("data-tv-clean")) {
+          updateOsdGeo();
+        }
+      }, 220);
+    }
+  };
+
+  const stopOsdTimers = () => {
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = undefined;
+    }
+    if (geoTimer) {
+      clearInterval(geoTimer);
+      geoTimer = undefined;
+    }
+  };
+
+  if (desktopMql.matches) startOsdTimers();
+  desktopMql.addEventListener("change", (e) => {
+    if (e.matches) startOsdTimers();
+    else {
+      stopOsdTimers();
+      osd?.classList.remove("is-visible");
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopOsdTimers();
+    else if (desktopMql.matches) startOsdTimers();
+  });
 
   if (canvas && !reducedMotion) {
     const ctx = canvas.getContext("2d", { alpha: true });
@@ -137,9 +210,13 @@
             ? 12 + Math.floor(Math.random() * 18)
             : 5 + Math.floor(Math.random() * 8);
 
+        osdBurstUntil = performance.now() + duration;
         if (typeof channel === "number") {
-          const ch = String(channel).padStart(2, "0");
-          showOsd(`CH ${ch}`, "FINE TUNE · PAL", 1250);
+          channelLabel = `CH ${String(channel).padStart(2, "0")}`;
+          channelOverrideUntil = performance.now() + 1400;
+          updateOsdClock();
+          clearTimeout(channelResetTimer);
+          channelResetTimer = setTimeout(updateOsdClock, 1450);
         }
       });
 
